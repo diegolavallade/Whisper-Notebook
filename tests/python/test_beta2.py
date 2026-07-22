@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import tempfile
 import unittest
 import zipfile
@@ -61,8 +62,13 @@ class Beta2Tests(unittest.TestCase):
         registry.configure_model_paths([str(path) for path in roots])
         models = registry.list_local_models()
         self.assertEqual(len(models), 1)
-        self.assertEqual(Path(models[0]["root"]), roots[0])
-        self.assertEqual(registry._resolve_model_dir("small"), roots[0] / "faster-whisper-small")
+        self.assertTrue(os.path.samefile(models[0]["root"], roots[0]))
+        self.assertTrue(
+            os.path.samefile(
+                registry._resolve_model_dir("small"),
+                roots[0] / "faster-whisper-small",
+            )
+        )
 
     def test_faster_whisper_result_uses_stable_provider_id(self) -> None:
         model = self.root / "models" / "faster-whisper-small"
