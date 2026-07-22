@@ -1,0 +1,591 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#eef7f3" />
+    <title>Whisper Notebook</title>
+  </head>
+  <body>
+    <!-- Shell principal: contiene header fijo, navegacion y pantallas de la SPA. -->
+    <div class="app-shell" inert aria-busy="true">
+      <!-- Header global: marca, tabs principales y estado del proveedor activo. -->
+      <header class="app-header">
+        <!-- La marca tambien funciona como acceso rapido a la pantalla Capturar. -->
+        <button class="brand" type="button" data-screen-target="capture" aria-label="Ir a Capturar">
+          <span class="brand-mark" aria-hidden="true"><i data-lucide="audio-lines"></i></span>
+          <span>
+            <strong>Whisper Notebook</strong>
+            <small id="storageModeLabel">Conectando...</small>
+          </span>
+        </button>
+
+        <!-- Navegacion por secciones. main.js usa data-screen-target para mostrar pantallas. -->
+        <nav class="app-tabs" aria-label="Secciones">
+          <button class="tab-button is-active" type="button" data-screen-target="capture" aria-current="page" aria-label="Capturar">
+            <i data-lucide="mic-2"></i><span>Capturar</span>
+          </button>
+          <button class="tab-button" type="button" data-screen-target="library" aria-label="Biblioteca">
+            <i data-lucide="library"></i><span>Biblioteca</span>
+            <span class="count-badge" id="libraryCount" aria-label="0 notas">0</span>
+          </button>
+          <button class="tab-button" type="button" data-screen-target="utilities" aria-label="Utilidades">
+            <i data-lucide="wrench"></i><span>Utilidades</span>
+          </button>
+          <button class="tab-button" type="button" data-screen-target="settings" aria-label="Ajustes">
+            <i data-lucide="settings-2"></i><span>Ajustes</span>
+          </button>
+        </nav>
+
+        <!-- Estado compacto del proveedor de transcripcion seleccionado. -->
+        <div class="header-tools">
+          <div class="header-status" id="providerStatus" title="Estado del proveedor">
+            <span class="status-dot"></span>
+            <span id="providerStatusText">Sin proveedor</span>
+          </div>
+          <button class="icon-button notification-button" id="notificationButton" type="button" title="Notificaciones" aria-label="Abrir notificaciones" aria-expanded="false">
+            <i data-lucide="bell"></i>
+            <span class="notification-badge is-hidden" id="notificationBadge">0</span>
+          </button>
+          <section class="notification-panel is-hidden" id="notificationPanel" aria-label="Historial de notificaciones">
+            <header>
+              <div><strong>Notificaciones</strong><small>Actividad reciente</small></div>
+              <button class="icon-button" id="clearNotificationsButton" type="button" title="Vaciar historial" aria-label="Vaciar historial"><i data-lucide="list-x"></i></button>
+            </header>
+            <div class="notification-list" id="notificationList"></div>
+            <div class="notification-empty" id="notificationEmpty">No hay actividad registrada.</div>
+          </section>
+        </div>
+      </header>
+
+      <main class="app-main">
+        <!-- Pantalla Capturar: crea un borrador desde microfono o archivo de audio. -->
+        <section class="app-screen is-active" id="screen-capture" data-screen="capture">
+          <div class="capture-layout">
+            <!-- Columna izquierda: origen de audio, metadatos y accion de transcribir. -->
+            <aside class="panel capture-controls">
+              <div class="panel-heading compact-heading">
+                <div>
+                  <span class="section-kicker">Entrada</span>
+                  <h1>Nueva nota</h1>
+                </div>
+                <span class="step-marker">01</span>
+              </div>
+
+              <!-- Selector de origen. main.js alterna entre grabadora y drop zone. -->
+              <div class="segmented-control" role="group" aria-label="Origen del audio">
+                <button class="segment is-active" id="recordModeButton" type="button" data-input-mode="record" aria-pressed="true">
+                  <i data-lucide="mic"></i><span>Grabar</span>
+                </button>
+                <button class="segment" id="uploadModeButton" type="button" data-input-mode="upload" aria-pressed="false">
+                  <i data-lucide="upload"></i><span>Importar</span>
+                </button>
+              </div>
+
+              <!-- Panel de grabacion: canvas para niveles, timer y controles del recorder. -->
+              <div class="recorder" id="recorderPanel">
+                <canvas id="levelCanvas" width="640" height="112" aria-label="Nivel del micrófono"></canvas>
+                <output class="recording-time" id="recordingTimer">00:00</output>
+                <p class="recorder-state" id="recorderState">Listo para grabar</p>
+
+                <div class="record-actions">
+                  <button class="record-button" id="recordButton" type="button">
+                    <span class="record-core"></span><span>Grabar</span>
+                  </button>
+                  <button class="icon-button is-hidden" id="pauseButton" type="button" title="Pausar" aria-label="Pausar">
+                    <i data-lucide="pause"></i>
+                  </button>
+                  <button class="icon-button is-hidden" id="resumeButton" type="button" title="Continuar" aria-label="Continuar">
+                    <i data-lucide="play"></i>
+                  </button>
+                  <button class="stop-button is-hidden" id="stopButton" type="button">
+                    <i data-lucide="square"></i><span>Detener</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Drop zone de importacion: se muestra al elegir modo Importar. -->
+              <label class="file-drop is-hidden" id="audioDropZone" for="audioFile">
+                <i data-lucide="file-audio"></i>
+                <strong>Seleccionar audio</strong>
+                <span id="audioFileLabel">MP3, M4A, WAV, OGG o WebM</span>
+                <input id="audioFile" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.webm,.flac" />
+              </label>
+
+              <!-- Metadatos basicos del borrador y proveedor/modelo de transcripcion. -->
+              <div class="field-stack">
+                <label class="field">
+                  <span>Título</span>
+                  <input id="captureTitle" type="text" maxlength="120" autocomplete="off" />
+                </label>
+                <div class="field-row">
+                  <label class="field">
+                    <span>Proveedor</span>
+                    <select id="captureProvider">
+                      <option value="manual">Manual</option>
+                      <option value="faster-whisper">faster-whisper</option>
+                      <option value="whisper-cpp">whisper.cpp</option>
+                      <option value="openai">OpenAI</option>
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span>Modelo</span>
+                    <select id="captureModel"></select>
+                    <small class="field-help" id="captureModelHint"></small>
+                  </label>
+                </div>
+              </div>
+
+              <button class="primary-button full-width" id="transcribeButton" type="button" disabled>
+                <i data-lucide="captions"></i><span>Transcribir</span>
+              </button>
+
+              <div class="job-progress is-hidden" id="transcriptionProgress" role="status" aria-live="polite">
+                <div class="job-progress-heading">
+                  <i data-lucide="loader-circle"></i>
+                  <strong id="transcriptionProgressLabel">Preparando audio</strong>
+                  <button class="icon-button" id="cancelTranscriptionButton" type="button" title="Cancelar transcripción" aria-label="Cancelar transcripción">
+                    <i data-lucide="x"></i>
+                  </button>
+                </div>
+                <progress id="transcriptionProgressBar" max="100" value="0"></progress>
+                <small id="transcriptionProgressDetail">Iniciando trabajo</small>
+              </div>
+            </aside>
+
+            <!-- Columna derecha: reproductor del audio elegido y editor de transcripcion. -->
+            <section class="panel transcript-workspace">
+              <div class="panel-heading workspace-heading">
+                <div>
+                  <span class="section-kicker violet">Salida</span>
+                  <h2>Transcripción</h2>
+                  <p class="muted" id="captureMeta">Aún no hay audio seleccionado</p>
+                </div>
+                <div class="button-row">
+                  <button class="icon-button" id="copyTranscriptionButton" type="button" title="Copiar transcripción" aria-label="Copiar transcripción">
+                    <i data-lucide="copy"></i>
+                  </button>
+                  <button class="secondary-button" id="exportDraftButton" type="button" disabled>
+                    <i data-lucide="package"></i><span>Exportar .wnf</span>
+                  </button>
+                  <button class="primary-button" id="saveLibraryButton" type="button" disabled>
+                    <i data-lucide="save"></i><span>Guardar</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Player del audio temporal del borrador; se oculta hasta tener audio. -->
+              <div class="audio-strip is-hidden" id="captureAudioStrip">
+                <div class="audio-icon"><i data-lucide="audio-waveform"></i></div>
+                <audio id="captureAudioPlayer" controls preload="metadata"></audio>
+                <button class="icon-button danger-ghost" id="clearAudioButton" type="button" title="Quitar audio" aria-label="Quitar audio">
+                  <i data-lucide="x"></i>
+                </button>
+              </div>
+
+              <textarea class="transcript-editor" id="transcriptionText" spellcheck="true" placeholder="La transcripción aparecerá aquí. También puedes escribirla o pegarla manualmente."></textarea>
+
+              <footer class="workspace-footer">
+                <span id="transcriptStatus">Sin transcripción</span>
+                <span id="transcriptWordCount">0 palabras</span>
+              </footer>
+            </section>
+          </div>
+        </section>
+
+        <!-- Pantalla Biblioteca: busqueda/lista de notas y detalle editable. -->
+        <section class="app-screen" id="screen-library" data-screen="library">
+          <div class="library-toolbar">
+            <div>
+              <span class="section-kicker green">Archivo</span>
+              <h1>Biblioteca</h1>
+            </div>
+            <div class="toolbar-actions">
+              <label class="search-field">
+                <i data-lucide="search"></i>
+                <input id="librarySearch" type="search" placeholder="Buscar notas" autocomplete="off" />
+              </label>
+              <div class="segmented-control compact-segments" role="group" aria-label="Vista de biblioteca">
+                <button class="segment is-active" id="libraryListViewButton" type="button" title="Vista de lista" aria-label="Vista de lista" aria-pressed="true"><i data-lucide="list"></i></button>
+                <button class="segment" id="libraryGridViewButton" type="button" title="Vista de cuadrícula" aria-label="Vista de cuadrícula" aria-pressed="false"><i data-lucide="grid-2x2"></i></button>
+              </div>
+              <button class="icon-button" id="createFolderButton" type="button" title="Crear carpeta" aria-label="Crear carpeta"><i data-lucide="folder-plus"></i></button>
+              <button class="icon-button" id="trashViewButton" type="button" title="Abrir papelera" aria-label="Abrir papelera" aria-pressed="false"><i data-lucide="trash-2"></i></button>
+              <button class="secondary-button" id="importWnfButton" type="button">
+                <i data-lucide="file-input"></i><span>Importar .wnf</span>
+              </button>
+              <input class="visually-hidden" id="wnfFileInput" type="file" accept=".wnf,application/zip" />
+              <button class="primary-button" id="newNoteButton" type="button">
+                <i data-lucide="plus"></i><span>Nueva nota</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="library-layout">
+            <!-- Lista de notas renderizada dinamicamente desde main.js. -->
+            <aside class="panel note-browser">
+              <div class="folder-browser">
+                <div class="folder-browser-heading"><strong>Carpetas</strong><small id="folderContextLabel">Todas las notas</small></div>
+                <div class="folder-list" id="folderList" role="list" aria-label="Carpetas de biblioteca"></div>
+              </div>
+              <div class="note-list" id="noteList" role="listbox" aria-label="Notas guardadas"></div>
+              <div class="empty-list is-hidden" id="emptyLibrary">
+                <i data-lucide="notebook-tabs"></i>
+                <strong>Biblioteca vacía</strong>
+                <span>Las notas guardadas aparecerán aquí.</span>
+              </div>
+            </aside>
+
+            <!-- Panel de detalle: estado vacio + contenido de la nota seleccionada. -->
+            <section class="panel note-detail" id="noteDetail">
+              <div class="empty-detail" id="emptyDetail">
+                <i data-lucide="file-audio-2"></i>
+                <strong>Selecciona una nota</strong>
+              </div>
+
+              <div class="note-detail-content is-hidden" id="noteDetailContent">
+                <div class="panel-heading detail-heading">
+                  <div class="detail-title-group">
+                    <span class="section-kicker green">Guardada</span>
+                    <input class="title-editor" id="detailTitle" type="text" maxlength="120" aria-label="Título de la nota" />
+                    <p class="muted" id="detailSubtitle"></p>
+                  </div>
+                  <div class="button-row">
+                    <button class="secondary-button is-hidden" id="restoreNoteButton" type="button">
+                      <i data-lucide="rotate-ccw"></i><span>Restaurar</span>
+                    </button>
+                    <button class="icon-button" id="deleteNoteButton" type="button" title="Eliminar nota" aria-label="Eliminar nota">
+                      <i data-lucide="trash-2"></i>
+                    </button>
+                    <button class="secondary-button" id="exportNoteButton" type="button">
+                      <i data-lucide="download"></i><span>.wnf</span>
+                    </button>
+                    <button class="primary-button" id="updateNoteButton" type="button">
+                      <i data-lucide="save"></i><span>Guardar cambios</span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Resumen de metadatos del paquete .wnf seleccionado. -->
+                <div class="metadata-grid">
+                  <div class="metric"><span>Duración</span><strong id="detailDuration">00:00</strong></div>
+                  <div class="metric"><span>Idioma</span><strong id="detailLanguage">--</strong></div>
+                  <div class="metric"><span>Modelo</span><strong id="detailModel">--</strong></div>
+                  <div class="metric"><span>Tamaño</span><strong id="detailSize">--</strong></div>
+                  <label class="metric metric-folder"><span>Carpeta</span><select id="detailFolder" aria-label="Carpeta de la nota"></select></label>
+                </div>
+
+                <div class="audio-strip">
+                  <div class="audio-icon"><i data-lucide="headphones"></i></div>
+                  <audio id="detailAudioPlayer" controls preload="metadata"></audio>
+                  <button class="icon-button" id="exportAudioButton" type="button" title="Exportar audio" aria-label="Exportar audio">
+                    <i data-lucide="file-down"></i>
+                  </button>
+                  <button class="icon-button" id="exportTextButton" type="button" title="Exportar texto" aria-label="Exportar texto">
+                    <i data-lucide="file-text"></i>
+                  </button>
+                </div>
+
+                <textarea class="transcript-editor detail-editor" id="detailTranscript" spellcheck="true" aria-label="Transcripción guardada"></textarea>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <!-- Pantalla Utilidades: conversion local y recepcion temporal en la LAN. -->
+        <section class="app-screen" id="screen-utilities" data-screen="utilities">
+          <div class="utilities-heading">
+            <span class="section-kicker violet">Herramientas</span>
+            <h1>Utilidades de audio</h1>
+          </div>
+          <div class="utilities-layout">
+            <section class="panel utility-tool">
+              <div class="panel-heading compact-heading">
+                <div><span class="section-kicker">Conversión</span><h2>Preparar archivo</h2></div>
+                <i data-lucide="file-cog"></i>
+              </div>
+              <label class="utility-file" for="utilityAudioFile">
+                <i data-lucide="file-audio"></i>
+                <strong id="utilityFileName">Seleccionar audio</strong>
+                <span id="utilityFileMeta">Convierte o reduce el tamaño sin alterar el original.</span>
+                <input id="utilityAudioFile" type="file" accept="audio/*,.m4a,.mp3,.wav,.ogg,.webm,.flac" />
+              </label>
+              <div class="field-row">
+                <label class="field"><span>Formato de salida</span><select id="utilityOutputFormat">
+                  <option value="mp3">MP3 · compatible y compacto</option>
+                  <option value="m4a">M4A · buena calidad por tamaño</option>
+                  <option value="webm">Opus/WebM · voz muy compacta</option>
+                  <option value="wav">WAV · sin compresión</option>
+                  <option value="flac">FLAC · sin pérdida</option>
+                </select></label>
+                <label class="field"><span>Calidad</span><select id="utilityQuality">
+                  <option value="small">Archivo pequeño</option>
+                  <option value="balanced" selected>Equilibrada</option>
+                  <option value="high">Alta</option>
+                </select></label>
+              </div>
+              <button class="primary-button full-width" id="convertAudioButton" type="button" disabled><i data-lucide="refresh-cw"></i><span>Convertir</span></button>
+              <div class="job-progress is-hidden" id="utilityProgress" role="status" aria-live="polite">
+                <div class="job-progress-heading"><i data-lucide="loader-circle"></i><strong id="utilityProgressLabel">Preparando audio</strong><button class="icon-button" id="cancelUtilityButton" type="button" title="Cancelar conversión" aria-label="Cancelar conversión"><i data-lucide="x"></i></button></div>
+                <progress id="utilityProgressBar" max="100" value="0"></progress>
+                <small id="utilityProgressDetail">Iniciando trabajo</small>
+              </div>
+              <a class="secondary-button utility-download is-hidden" id="utilityDownload" href="#" download><i data-lucide="download"></i><span>Descargar resultado</span></a>
+            </section>
+
+            <section class="panel utility-tool">
+              <div class="panel-heading compact-heading">
+                <div><span class="section-kicker green">Red local</span><h2>Recibir desde otro dispositivo</h2></div>
+                <span class="status-dot" id="lanStatusDot"></span>
+              </div>
+              <p class="utility-copy">Crea un enlace temporal para enviar audio desde cualquier navegador conectado a la misma red.</p>
+              <div class="lan-actions">
+                <button class="primary-button" id="startLanButton" type="button"><i data-lucide="radio-tower"></i><span>Abrir recepción</span></button>
+                <button class="secondary-button is-hidden" id="stopLanButton" type="button"><i data-lucide="circle-stop"></i><span>Cerrar</span></button>
+              </div>
+              <div class="lan-address is-hidden" id="lanAddressPanel">
+                <div class="lan-address-details">
+                  <div class="lan-address-row">
+                    <label class="field"><span>Enlace corto para compartir</span><input id="lanAddress" type="text" readonly /></label>
+                    <button class="icon-button" id="copyLanAddressButton" type="button" title="Copiar enlace" aria-label="Copiar enlace"><i data-lucide="copy"></i></button>
+                  </div>
+                  <div class="lan-link-actions">
+                    <span class="lan-access-code">Código <strong id="lanAccessCode">----</strong></span>
+                    <a class="secondary-button" id="openLanAddress" href="#" target="_blank" rel="noreferrer"><i data-lucide="external-link"></i><span>Abrir enlace</span></a>
+                  </div>
+                </div>
+                <figure class="lan-qr-card">
+                  <img id="lanQrImage" width="148" height="148" alt="Código QR para abrir el receptor de audio" />
+                  <figcaption>Escanear para enviar</figcaption>
+                </figure>
+              </div>
+              <div class="received-heading"><strong>Archivos recibidos</strong><button class="icon-button" id="refreshReceivedButton" type="button" title="Actualizar archivos" aria-label="Actualizar archivos"><i data-lucide="refresh-cw"></i></button></div>
+              <div class="received-list" id="receivedList"></div>
+              <div class="notification-empty" id="receivedEmpty">Todavía no se han recibido audios.</div>
+            </section>
+          </div>
+        </section>
+
+        <!-- Pantalla Ajustes: preferencias de biblioteca y transcripcion. -->
+        <section class="app-screen" id="screen-settings" data-screen="settings">
+          <div class="settings-shell">
+            <div class="settings-heading">
+              <span class="section-kicker yellow">Sistema</span>
+              <h1>Ajustes</h1>
+            </div>
+
+            <div class="settings-sequence">
+            <section class="settings-section">
+              <div class="settings-section-title">
+                <i data-lucide="sliders-horizontal"></i>
+                <div><h2>General</h2><p>Comportamiento y avisos</p></div>
+              </div>
+              <div class="settings-rows">
+                <label class="settings-row toggle-field">
+                  <span><strong>Abrir al guardar</strong><small>Mostrar la nota recién creada</small></span>
+                  <input id="openAfterSave" type="checkbox" />
+                  <span class="switch" aria-hidden="true"></span>
+                </label>
+                <label class="settings-row toggle-field">
+                  <span><strong>Confirmar borrado</strong><small>Pedir confirmación antes de eliminar</small></span>
+                  <input id="confirmDelete" type="checkbox" />
+                  <span class="switch" aria-hidden="true"></span>
+                </label>
+                <label class="settings-row toggle-field">
+                  <span><strong>Usar papelera</strong><small>Permitir restaurar notas eliminadas</small></span>
+                  <input id="trashEnabled" type="checkbox" />
+                  <span class="switch" aria-hidden="true"></span>
+                </label>
+                <label class="settings-row toggle-field">
+                  <span><strong>Historial de notificaciones</strong><small>Conservar avisos y errores recientes en la campana</small></span>
+                  <input id="notificationHistoryEnabled" type="checkbox" />
+                  <span class="switch" aria-hidden="true"></span>
+                </label>
+                <label class="settings-row toggle-field">
+                  <span><strong>Sonidos de interfaz</strong><small>Avisos de grabación, finalización y error</small></span>
+                  <input id="settingsSoundsEnabled" type="checkbox" />
+                  <span class="switch" aria-hidden="true"></span>
+                </label>
+                <label class="settings-row range-row" for="settingsSoundVolume">
+                  <span><strong>Volumen de avisos</strong><small id="soundVolumeOutput">45%</small></span>
+                  <input id="settingsSoundVolume" type="range" min="0" max="100" step="5" value="45" />
+                </label>
+              </div>
+            </section>
+
+            <section class="settings-section">
+              <div class="settings-section-title">
+                <i data-lucide="hard-drive"></i>
+                <div><h2>Biblioteca</h2><p id="storagePathLabel">Almacenamiento del navegador</p></div>
+              </div>
+              <div class="settings-rows">
+                <div class="settings-row path-setting">
+                  <span><strong>Ubicación</strong><small id="libraryPathStatus">Carpeta activa</small></span>
+                  <div class="path-control">
+                    <input id="libraryPathInput" type="text" spellcheck="false" autocomplete="off" aria-label="Ruta de biblioteca" />
+                    <button class="icon-button" id="selectLibraryPathButton" type="button" title="Elegir carpeta" aria-label="Elegir carpeta">
+                      <i data-lucide="folder-open"></i>
+                    </button>
+                  </div>
+                </div>
+                <label class="settings-row toggle-field">
+                  <span><strong>Mover notas existentes</strong><small>Transferir la biblioteca actual al cambiar la ubicación</small></span>
+                  <input id="moveLibrary" type="checkbox" />
+                  <span class="switch" aria-hidden="true"></span>
+                </label>
+              </div>
+            </section>
+
+            <section class="settings-section">
+              <div class="settings-section-title">
+                <i data-lucide="cpu"></i>
+                <div><h2>Motores locales</h2><p id="localProviderLabel">No detectados</p></div>
+                <span class="status-dot" id="localProviderDot"></span>
+              </div>
+              <div class="settings-rows">
+                <div class="settings-row model-path-setting">
+                  <span><strong>Carpetas de modelos</strong><small>Se buscan en el orden mostrado</small></span>
+                  <div class="model-path-editor">
+                    <div class="model-path-list" id="modelPathList"></div>
+                    <div class="path-control">
+                      <input id="modelPathInput" type="text" spellcheck="false" autocomplete="off" placeholder="Ruta de carpeta" aria-label="Nueva ruta de modelos" />
+                      <button class="icon-button" id="browseModelPathButton" type="button" title="Buscar carpeta" aria-label="Buscar carpeta">
+                        <i data-lucide="folder-open"></i>
+                      </button>
+                      <button class="icon-button" id="addModelPathButton" type="button" title="Agregar ruta" aria-label="Agregar ruta">
+                        <i data-lucide="plus"></i>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <label class="settings-row select-row">
+                  <span><strong>Modelo faster-whisper</strong><small>CTranslate2, uso local avanzado</small></span>
+                  <select id="settingsLocalModel"></select>
+                </label>
+                <label class="settings-row select-row">
+                  <span><strong>Modelo whisper.cpp</strong><small>GGML o GGUF cuantizado</small></span>
+                  <select id="settingsWhisperCppModel"></select>
+                </label>
+                <label class="settings-row select-row">
+                  <span><strong>Dispositivo</strong><small>Auto usa CUDA cuando está disponible</small></span>
+                  <select id="settingsLocalDevice">
+                    <option value="auto">auto</option>
+                    <option value="cpu">cpu</option>
+                    <option value="cuda">cuda</option>
+                  </select>
+                </label>
+                <label class="settings-row select-row">
+                  <span><strong>Precisión</strong><small>int8 es la opción más compatible para CPU</small></span>
+                  <select id="settingsComputeType">
+                    <option value="int8">int8</option>
+                    <option value="float16">float16</option>
+                    <option value="float32">float32</option>
+                  </select>
+                </label>
+              </div>
+            </section>
+
+            <section class="settings-section">
+              <div class="settings-section-title">
+                <i data-lucide="cloud"></i>
+                <div><h2>Transcripción remota</h2><p id="openAIProviderLabel">Sin credencial</p></div>
+                <span class="status-dot" id="openAIProviderDot"></span>
+              </div>
+              <div class="settings-rows">
+                <label class="settings-row select-row">
+                  <span><strong>Proveedor predeterminado</strong><small>También puede cambiarse al capturar</small></span>
+                  <select id="settingsProvider">
+                    <option value="manual">Manual</option>
+                    <option value="faster-whisper">faster-whisper</option>
+                    <option value="whisper-cpp">whisper.cpp</option>
+                    <option value="openai">OpenAI</option>
+                  </select>
+                </label>
+                <label class="settings-row select-row">
+                  <span><strong>Idioma</strong><small>Detección automática o idioma conocido</small></span>
+                  <select id="settingsLanguage">
+                    <option value="auto">Detectar automáticamente</option>
+                    <option value="es">Español</option>
+                    <option value="en">English</option>
+                    <option value="fr">Français</option>
+                    <option value="de">Deutsch</option>
+                    <option value="pt">Português</option>
+                  </select>
+                </label>
+                <label class="settings-row select-row">
+                  <span><strong>Modelo OpenAI</strong><small>Modelo usado para nuevas transcripciones</small></span>
+                  <select id="settingsOpenAIModel">
+                    <option value="gpt-4o-mini-transcribe">gpt-4o-mini-transcribe</option>
+                    <option value="gpt-4o-transcribe">gpt-4o-transcribe</option>
+                    <option value="gpt-4o-transcribe-diarize">gpt-4o-transcribe-diarize</option>
+                    <option value="whisper-1">whisper-1</option>
+                  </select>
+                </label>
+                <div class="settings-row secret-setting">
+                  <span><strong>API key</strong><small id="openAISecretStatus">No configurada</small></span>
+                  <div class="secret-control">
+                    <input id="openAIKey" type="password" autocomplete="off" placeholder="Ingresar una nueva API key" aria-label="API key de OpenAI" />
+                    <button class="secondary-button" id="saveOpenAIKeyButton" type="button"><i data-lucide="key-round"></i><span>Guardar</span></button>
+                    <button class="icon-button" id="verifyOpenAIKeyButton" type="button" title="Comprobar credencial" aria-label="Comprobar credencial"><i data-lucide="badge-check"></i></button>
+                    <button class="icon-button danger-ghost" id="deleteOpenAIKeyButton" type="button" title="Eliminar credencial" aria-label="Eliminar credencial"><i data-lucide="trash-2"></i></button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+              <div class="settings-actions">
+                <button class="primary-button" id="saveSettingsButton" type="button">
+                  <i data-lucide="save"></i><span>Guardar ajustes</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Region aria-live para mensajes temporales creados por showToast(). -->
+    <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
+
+    <!-- Dialogo reusable de confirmacion; main.js cambia titulo, texto y etiqueta. -->
+    <dialog class="confirm-dialog" id="confirmDialog">
+      <form method="dialog">
+        <div class="dialog-icon"><i data-lucide="triangle-alert"></i></div>
+        <h2 id="confirmTitle">Confirmar</h2>
+        <p id="confirmMessage"></p>
+        <div class="dialog-actions">
+          <button class="secondary-button" value="cancel">Cancelar</button>
+          <button class="danger-button" id="confirmAcceptButton" value="confirm">Eliminar</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog class="confirm-dialog folder-dialog" id="folderDialog">
+      <form method="dialog" id="folderDialogForm">
+        <div class="dialog-icon"><i data-lucide="folder-plus"></i></div>
+        <h2 id="folderDialogTitle">Nueva carpeta</h2>
+        <label class="field"><span>Nombre</span><input id="folderNameInput" type="text" maxlength="80" autocomplete="off" /></label>
+        <div class="dialog-actions">
+          <button class="secondary-button" value="cancel">Cancelar</button>
+          <button class="primary-button" id="folderDialogAcceptButton" value="confirm">Crear</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog class="confirm-dialog received-use-dialog" id="receivedUseDialog">
+      <form method="dialog" id="receivedUseForm">
+        <div class="dialog-icon"><i data-lucide="file-audio"></i></div>
+        <h2>Usar archivo recibido</h2>
+        <p id="receivedUseName"></p>
+        <audio id="receivedUsePreview" controls preload="metadata"></audio>
+        <div class="received-use-actions">
+          <button class="secondary-button" value="convert"><i data-lucide="file-cog"></i><span>Convertir</span></button>
+          <button class="primary-button" value="transcribe"><i data-lucide="captions"></i><span>Transcribir</span></button>
+        </div>
+        <button class="dialog-cancel" value="cancel">Cancelar</button>
+      </form>
+    </dialog>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

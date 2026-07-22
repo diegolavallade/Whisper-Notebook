@@ -1,0 +1,3 @@
+"""Local host for Whisper Notebook."""
+
+__version__ = "0.3.0-beta.3"

@@ -1,0 +1,42 @@
+name: Verificacion
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Descargar codigo
+        uses: actions/checkout@v4
+
+      - name: Preparar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Preparar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias web
+        run: npm ci
+
+      - name: Probar JavaScript
+        run: npm test
+
+      - name: Probar runtime Python
+        run: python -B -m unittest discover -s tests/python -p "test_*.py" -v
+
+      - name: Compilar frontend
+        run: npm run build
+

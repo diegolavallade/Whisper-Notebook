@@ -1,0 +1,1574 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Whisper Notebook - Aero Paper</title>
+
+    <!-- Tailwind se usa para layout, spacing y responsive; el estilo visual vive en el CSS de abajo. -->
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+
+    <style>
+        /*
+            Whisper Notebook - Aero Paper
+            Mezcla visual:
+            - Neo-brutalismo: bordes negros, sombras desplazadas, bloques fuertes.
+            - Skeuomorphism: bevels, gradientes, sombras internas, controles tactiles.
+            - Frutiger Aero: brillos aqua, translucidez, highlights diagonales.
+
+            Para ajustar rapido:
+            - Cambia colores en :root.
+            - Cambia radios en .panel, .panel-soft, .tool-button y .nav-tab.
+            - Cambia el papel rayado en .note-paper.
+            - Cambia la zona de grabacion en .rec-module.
+        */
+
+        /* Design tokens: paleta centralizada. */
+        :root {
+            --ink: #111316;
+            --paper: #fafafa;
+            --wash: #e8f8fb;
+            --blue: #1677ff;
+            --red: #dc4d3d;
+            --green: #55c96f;
+            --yellow: #f2d567;
+            --violet: #837bd6;
+            --steel: #8ca8b8;
+            --aqua: #31c8df;
+            --lime: #9bdc4f;
+            --warm-line: #d9ca78;
+        }
+
+        /* Reset minimo. */
+        * {
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            min-height: 100%;
+        }
+
+        /* Fondo principal: reticula papel + luz Frutiger Aero. */
+        body {
+            margin: 0;
+            background:
+                linear-gradient(118deg, transparent 0 26%, rgba(255,255,255,0.58) 26% 30%, transparent 30% 100%),
+                linear-gradient(146deg, transparent 0 58%, rgba(49,200,223,0.26) 58% 63%, transparent 63% 100%),
+                radial-gradient(900px 420px at 70% 10%, rgba(49,200,223,0.42), transparent 68%),
+                linear-gradient(90deg, rgba(17,19,22,0.045) 1px, transparent 1px) 0 0 / 38px 38px,
+                linear-gradient(rgba(17,19,22,0.035) 1px, transparent 1px) 0 0 / 38px 38px,
+                linear-gradient(135deg, #d9eef7 0%, #e5f6ed 42%, #fff2bf 100%);
+            color: var(--ink);
+            font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        }
+
+        .app-shell {
+            position: relative;
+        }
+
+        /* Ribbons decorativos de fondo. Se ocultan en mobile. */
+        .app-shell::before,
+        .app-shell::after {
+            content: "";
+            position: fixed;
+            z-index: -1;
+            pointer-events: none;
+        }
+
+        .app-shell::before {
+            left: -130px;
+            top: 14vh;
+            width: min(64vw, 760px);
+            height: 190px;
+            border-radius: 54px;
+            background:
+                linear-gradient(90deg, rgba(49,200,223,0), rgba(49,200,223,0.38), rgba(155,220,79,0.32), rgba(49,200,223,0));
+            transform: rotate(-16deg);
+            filter: blur(0.5px);
+            border: 1px solid rgba(255,255,255,0.48);
+            box-shadow: inset 0 1px 0 rgba(255,255,255,0.48);
+        }
+
+        .app-shell::after {
+            right: -130px;
+            bottom: 8vh;
+            width: min(56vw, 660px);
+            height: 164px;
+            border-radius: 46px;
+            background:
+                linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,0.58), rgba(49,200,223,0.34), rgba(255,255,255,0));
+            transform: rotate(13deg);
+            filter: blur(0.5px);
+            border: 1px solid rgba(255,255,255,0.50);
+            box-shadow: inset 0 1px 0 rgba(255,255,255,0.58);
+        }
+
+        /* Superficies principales: borde fuerte + vidrio suave + sombra neo-brutal. */
+        .panel {
+            position: relative;
+            overflow: hidden;
+            border-radius: 16px !important;
+            background:
+                linear-gradient(180deg, rgba(255,255,255,0.92) 0%, rgba(235,248,251,0.86) 44%, rgba(197,219,230,0.82) 100%);
+            border: 2px solid rgba(17,19,22,0.86);
+            box-shadow:
+                inset 0 1px 0 rgba(255,255,255,0.95),
+                inset 0 -1px 0 rgba(21,98,122,0.18),
+                0 12px 26px rgba(24,93,125,0.20),
+                6px 6px 0 rgba(17,19,22,0.12),
+                0 0 0 1px rgba(255,255,255,0.36);
+            backdrop-filter: blur(9px) saturate(150%);
+            -webkit-backdrop-filter: blur(9px) saturate(150%);
+        }
+
+        /* Superficies internas: menos peso visual que .panel. */
+        .panel-soft {
+            border-radius: 13px !important;
+            background:
+                linear-gradient(180deg, rgba(255,255,255,0.90), rgba(220,241,246,0.76));
+            border: 1px solid rgba(17,19,22,0.24);
+            box-shadow:
+                inset 0 1px 0 rgba(255,255,255,0.95),
+                inset 0 -1px 0 rgba(21,98,122,0.13),
+                0 2px 4px rgba(16,74,98,0.10);
+            backdrop-filter: blur(8px) saturate(135%);
+            -webkit-backdrop-filter: blur(8px) saturate(135%);
+        }
+
+        /* Header glossy estilo toolbar clasica. */
+        .hero-panel {
+            background:
+                linear-gradient(180deg, rgba(255,255,255,0.74) 0%, rgba(181,224,239,0.74) 45%, rgba(73,145,171,0.92) 46%, rgba(37,83,111,0.96) 100%);
+            color: #ffffff;
+            text-shadow: 0 -1px 0 rgba(0,0,0,0.42);
+        }
+
+        /* Reflejo superior del header. */
+        .hero-panel::before {
+            content: "";
+            position: absolute;
+            inset: 0 0 52% 0;
+            pointer-events: none;
+            background:
+                linear-gradient(180deg, rgba(255,255,255,0.55), rgba(255,255,255,0.05));
+        }
+
+        .hero-panel h1,
+        .hero-panel p,
+        .hero-panel .max-w-2xl {
+            color: #ffffff;
+        }
+
+        /* Badge de marca. */
+        .hero-badge {
+            border-radius: 9px !important;
+            background:
+                linear-gradient(180deg, #d7ffb8 0%, #70dc73 48%, #2e9f55 100%) !important;
+            box-shadow:
+                inset 0 1px 0 rgba(255,255,255,0.8),
+                inset 0 -1px 0 rgba(0,0,0,0.22),
+                3px 3px 0 rgba(17,19,22,0.16);
+            text-shadow: 0 1px 0 rgba(255,255,255,0.38);
+        }
+
+        /* Tabs de navegacion entre pantallas. */
+        .nav-tab {
+            border-radius: 10px !important;
+            border: 2px solid rgba(17,19,22,0.76);
+            background:
+                linear-gradient(180deg, rgba(255,255,255,0.90), rgba(213,230,238,0.86) 52%, rgba(180,201,214,0.86));
+            box-shadow:
+                inset 0 1px 0 rgba(255,255,255,0.9),
+                inset 0 -1px 0 rgba(58,115,139,0.18),
+                0 1px 2px rgba(0,0,0,0.16);
+            transition: transform 160ms ease, background 160ms ease, border-color 160ms ease, color 160ms ease;
+        }
+
+        .nav-tab:hover {
+            transform: translateY(-1px);
+        }
+
+        .nav-tab.active {
+            background:
+                linear-gradient(180deg, #6bbfe6 0%, #1677b7 48%, #0d416c 100%);
+            border-color: rgba(17,19,22,0.88);
+            color: #ffffff;
+            box-shadow:
+                inset 0 1px 0 rgba(255,255,255,0.48),
+                inset 0 -1px 0 rgba(0,0,0,0.48),
+                0 0 0 1px rgba(100,225,255,0.22),
+                4px 4px 0 var(--yellow),
+                0 2px 5px rgba(0,0,0,0.22);
+        }
+
+        .screen {
+            display: none;
+        }
+
+        .screen.active {
+            display: flex;
+        }
+
+        /* Botones segmentados y acciones tactiles. */
+        .mode-button {
+            border-radius: 11px !important;
+            border: 2px solid rgba(17,19,22,0.84);
+            box-shadow:
+                inset 0 1px 0 rgba(255,255,255,0.70),
+                inset 0 -1px 0 rgba(0,0,0,0.20),
+                0 2px 4px rgba(0,0,0,0.16);
+            text-shadow: 0 -1px 0 rgba(0,0,0,0.18);
+            transition: transform 160ms ease, box-shadow 160ms ease;
+        }
+
+        .mode-button:hover,
+        .tool-button:hover {
+            transform: translateY(-2px);
+            box-shadow:
+                inset 0 1px 0 rgba(255,255,255,0.78),
+                inset 0 -1px 0 rgba(0,0,0,0.20),
+                0 4px 8px rgba(0,0,0,0.20);
+        }
+
+        .tool-button,
+        .icon-button {
+            border-radius: 11px !important;
+            border: 2px solid rgba(17,19,22,0.84);
+            background:
+                linear-gradient(180deg, #ffffff 0%, #dfeef4 52%, #b6cad8 100%);
+            box-shadow:
+                inset 0 1px 0 rgba(255,255,255,0.92),
+                inset 0 -1px 0 rgba(0,0,0,0.18),
+                0 2px 4px rgba(0,0,0,0.18),
+                2px 2px 0 rgba(17,19,22,0.10);
+            transition: transform 160ms ease, box-shadow 160ms ease, background 160ms ease;
+        }
+
+        .mode-button[class*="bg-[var(--ink)]"],
+        .tool-button[class*="bg-[var(--ink)]"] {
+            background:
+                linear-gradient(180deg, #526f85 0%, #1e3d52 52%, #10212f 100%) !important;
+        }
+
+        .tool-button[class*="bg-[var(--blue)]"] {
+            background:
+                linear-gradient(180deg, #91e4ff 0%, #1789f2 50%, #0f5bb7 100%) !important;
+        }
+
+        .tool-button[class*="bg-[var(--red)]"] {
+            background:
+                linear-gradient(180deg, #ff998f 0%, #dc4d3d 50%, #a6281f 100%) !important;
+        }
+
+        .tool-button[class*="bg-[var(--yellow)]"] {
+            background:
+                linear-gradient(180deg, #fff3a4 0%, #f5db69 50%, #c99d2f 100%) !important;
+            color: #2c2105;
+            text-shadow: 0 1px 0 rgba(255,255,255,0.45);
+        }
+
+        /* Estado visual de los botones Grabar/Subir. */
+        .mode-button.is-active {
+            background:
+                linear-gradient(180deg, #91e4ff 0%, #1789f2 50%, #0f5bb7 100%) !important;
+            color: #ffffff !important;
+            text-shadow: 0 -1px 0 rgba(0,0,0,0.28);
+        }
+
+        .mode-button.is-paper {
+            background:
+                linear-gradient(180deg, #fffdf1 0%, #f8edb5 100%) !important;
+            color: var(--ink) !important;
+            text-shadow: none;
+        }
+
+        .mode-button:disabled,
+        .mode-button.is-locked {
+            cursor: not-allowed;
+            opacity: 0.58;
+            transform: none !important;
+        }
+
+        .tool-button:active,
+        .icon-button:active,
+        .mode-button:active {
+            transform: scale(0.97);
+            box-shadow: none;
+        }
+
+        /* Barras del waveform. */
+        .wave-bar {
+            width: 100%;
+            border-radius: 4px;
+            background:
+                linear-gradient(90deg, rgba(255,255,255,0.76), transparent 34%),
+                linear-gradient(180deg, #64dff2 0%, #176c92 55%, #0d3145 100%);
+            box-shadow:
+                inset 0 1px 0 rgba(255,255,255,0.55),
+                0 1px 2px rgba(0,0,0,0.20);
+        }
+
+        /* Medidor tipo VU. */
+        .signal-strip {
+            --level: 0%;
+            position: relative;
+            overflow: hidden;
+            background:
+                linear-gradient(90deg, rgba(0,0,0,0.38) 1px, transparent 1px) 0 0 / 18px 100%,
+                linear-gradient(180deg, rgba(255,255,255,0.75), rgba(255,255,255,0) 45%),
+                linear-gradient(90deg, #72dc72 0%, #e6e76e 56%, #e05a43 100%);
+            border-radius: 7px !important;
+            box-shadow:
+                inset 0 1px 2px rgba(0,0,0,0.38),
+                inset 0 -1px 0 rgba(255,255,255,0.35);
+        }
+
+        .signal-strip::after {
+            content: "";
+            position: absolute;
+            inset: 0 auto 0 0;
+            width: var(--level);
+            background:
+                linear-gradient(180deg, rgba(255,255,255,0.88), rgba(255,255,255,0.10)),
+                linear-gradient(90deg, rgba(255,255,255,0.42), rgba(49,200,223,0.28), rgba(255,255,255,0.18));
+            box-shadow:
+                0 0 18px rgba(49,200,223,0.52),
+                inset 0 1px 0 rgba(255,255,255,0.60);
+            mix-blend-mode: screen;
+            transition: width 90ms linear;
+        }
+
+        .rec-module.is-live .signal-strip {
+            filter: saturate(1.12) brightness(1.06);
+        }
+
+        /* Modulo oscuro de grabacion con brillo Aero. */
+        .rec-module {
+            position: relative;
+            overflow: hidden;
+            background:
+                linear-gradient(110deg, transparent 0 22%, rgba(255,255,255,0.16) 22% 29%, transparent 29%),
+                radial-gradient(ellipse at 50% 7%, rgba(125,234,255,0.36), transparent 10rem),
+                linear-gradient(180deg, #3a6f83 0%, #173747 58%, #0d1b25 100%);
+            border-color: rgba(17,19,22,0.88);
+            color: #ffffff;
+            box-shadow:
+                inset 0 1px 0 rgba(255,255,255,0.28),
+                inset 0 -1px 0 rgba(0,0,0,0.65),
+                0 4px 12px rgba(18,83,110,0.28),
+                4px 4px 0 rgba(17,19,22,0.10);
+        }
+
+        .rec-module::before {
+            content: "";
+            position: absolute;
+            inset: -30% 38% auto -10%;
+            height: 150%;
+            transform: rotate(16deg);
+            background: linear-gradient(90deg, rgba(255,255,255,0.30), rgba(126,236,255,0.10), transparent);
+            pointer-events: none;
+        }
+
+        .rec-module > * {
+            position: relative;
+            z-index: 1;
+        }
+
+        /* Items de biblioteca con material de papel. */
+        .note-row {
+            border-radius: 12px !important;
+            background:
+                linear-gradient(180deg, #ffffe8 0%, #f8edb5 100%);
+            border: 1px solid rgba(108, 84, 28, 0.42);
+            box-shadow:
+                inset 0 1px 0 rgba(255,255,255,0.75),
+                0 1px 2px rgba(0,0,0,0.12);
+            transition: transform 160ms ease, border-color 160ms ease, background 160ms ease;
+        }
+
+        .note-row:hover {
+            transform: translateX(3px);
+            border-color: var(--ink);
+        }
+
+        .note-row.active {
+            border-color: rgba(91, 65, 16, 0.78);
+            background:
+                linear-gradient(180deg, #f8fff1 0%, #d5f0b3 100%);
+            box-shadow:
+                inset 0 1px 0 rgba(255,255,255,0.85),
+                0 3px 8px rgba(37,103,87,0.20);
+        }
+
+        /* Area de escritura tipo libreta rayada. */
+        .note-paper {
+            border-radius: 13px !important;
+            border-color: rgba(17,19,22,0.78) !important;
+            background:
+                linear-gradient(90deg, transparent 0 38px, rgba(215,74,82,0.35) 38px 40px, transparent 40px),
+                linear-gradient(118deg, transparent 0 62%, rgba(49,200,223,0.12) 62% 68%, transparent 68%),
+                linear-gradient(180deg, rgba(255,255,255,0.50), transparent 90px),
+                repeating-linear-gradient(180deg, #fff8b9 0 30px, var(--warm-line) 31px, #fff8b9 32px);
+            box-shadow:
+                inset 0 2px 5px rgba(87,96,28,0.16),
+                inset 0 1px 0 rgba(255,255,255,0.72),
+                0 2px 6px rgba(0,0,0,0.10),
+                4px 4px 0 rgba(17,19,22,0.08);
+            color: #2b2417;
+        }
+
+        /* Toggles estilo fisico/relieve. */
+        .toggle-track {
+            border-radius: 999px !important;
+            box-shadow:
+                inset 0 2px 4px rgba(0,0,0,0.28),
+                inset 0 1px 0 rgba(255,255,255,0.35);
+            transition: background 180ms ease;
+        }
+
+        .toggle-dot {
+            background:
+                linear-gradient(180deg, #ffffff 0%, #d7dce5 100%) !important;
+            box-shadow:
+                inset 0 1px 0 rgba(255,255,255,0.95),
+                0 1px 3px rgba(0,0,0,0.28);
+            transition: transform 180ms ease;
+        }
+
+        input:not([type="checkbox"]),
+        select {
+            border-radius: 11px !important;
+            border: 1px solid rgba(14,63,82,0.44) !important;
+            background:
+                linear-gradient(180deg, #ffffff 0%, #e9f6fa 100%) !important;
+            box-shadow:
+                inset 0 1px 3px rgba(18,83,110,0.13),
+                0 1px 0 rgba(255,255,255,0.7);
+        }
+
+        input:checked + .toggle-track {
+            background:
+                linear-gradient(180deg, #c7ff8f, #63c96b 52%, #2f984b);
+        }
+
+        input:checked + .toggle-track .toggle-dot {
+            transform: translateX(20px);
+        }
+
+        /* Chips de estado con brillo suave Aero. */
+        .aero-chip-green {
+            background:
+                linear-gradient(180deg, #e8ffd0, #9fe987 52%, #54b65f) !important;
+            box-shadow:
+                inset 0 1px 0 rgba(255,255,255,0.78),
+                0 1px 2px rgba(0,0,0,0.16);
+        }
+
+        .aero-chip-yellow {
+            background:
+                linear-gradient(180deg, #fff7b7, #f2d567 52%, #c9a43e) !important;
+            box-shadow:
+                inset 0 1px 0 rgba(255,255,255,0.78),
+                0 1px 2px rgba(0,0,0,0.14);
+        }
+
+        .aero-chip-violet {
+            background:
+                linear-gradient(180deg, #e4dcff, #aaa5e7 52%, #7a74c3) !important;
+            box-shadow:
+                inset 0 1px 0 rgba(255,255,255,0.76),
+                0 1px 2px rgba(0,0,0,0.14);
+        }
+
+        /* Ajustes responsive. */
+        @media (max-width: 640px) {
+            .panel {
+                box-shadow: 5px 5px 0 rgba(20,20,20,0.12);
+            }
+
+            .app-shell::before,
+            .app-shell::after {
+                display: none;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <!-- App shell: contenedor general y limite de ancho. -->
+    <main class="relative app-shell mx-auto flex min-h-screen w-full max-w-7xl flex-col p-3 sm:p-5">
+
+        <!-- Header: marca, titulo principal y navegacion de pantallas. -->
+        <header class="fixed bottom-0 panel hero-panel mb-4 rounded-[28px] bg-white">
+            <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+                <nav class="flex gap-2 overflow-x-auto rounded-[24px] p-1" aria-label="Pantallas">
+                    <button class="nav-tab active shrink-0 rounded-[20px] px-5 text-sm font-black text-[var(--ink)]" type="button" data-screen-target="homepage">Capturar</button>
+                    <button class="nav-tab shrink-0 rounded-[20px] px-5  text-sm font-black text-[var(--ink)]" type="button" data-screen-target="biblioteca">Biblioteca</button>
+                    <button class="nav-tab shrink-0 rounded-[20px] px-5  text-sm font-black text-[var(--ink)]" type="button" data-screen-target="Settings">Settings</button>
+                </nav>
+            </div>
+        </header> 
+
+        
+        <!-- Screen: Capturar -->
+        <section class="screen active flex-1 flex-col gap-3" id="homepage">
+            <div class="grid flex-1 gap-3 xl:grid-cols-[360px_minmax(0,1fr)]">
+
+                <!-- Capture sidebar: modo, modelo, grabadora, importacion y guardado. -->
+                <aside class="panel flex flex-col rounded-[28px] p-4 sm:p-5">
+                    <div class="mb-5 flex items-center justify-between gap-3">
+                        <div>
+                            <div class="mb-2 inline-flex rounded-md border-2 border-[var(--ink)] bg-[var(--yellow)] px-3 py-1 text-xs font-black">Entrada</div>
+                        </div>
+                        <div class="grid h-12 w-12 place-items-center rounded-2xl border-2 border-[var(--ink)] bg-[var(--yellow)] font-black">01</div>
+                    </div>
+
+                    <!-- Entrada: control segmentado. -->
+                    <div class="mb-5 grid grid-cols-2 gap-3">
+                        <button id="recordModeButton" class="mode-button is-active rounded-[22px] bg-[var(--blue)] px-4 py-3 text-sm font-black text-white" type="button" data-input-mode="record" aria-pressed="true">Grabar</button>
+                        <button id="uploadModeButton" class="mode-button is-paper rounded-[22px] bg-white px-4 py-3 text-sm font-black text-[var(--ink)]" type="button" data-input-mode="upload" aria-pressed="false">Subir</button>
+                    </div>
+
+                    <!-- Grabadora: medidor, waveform y acciones de grabacion. -->
+                    <section id="Recorder" class="panel-soft rec-module mb-5 rounded-[24px] p-4">
+                        <div id="levelMeter" class="signal-strip mb-3 h-5 rounded-full border-2 border-[var(--ink)]"></div>
+
+                        <!-- Controles de grabacion y reproduccion. -->
+                        <div class="flex flex-wrap items-center justify-center gap-3">
+                            <button id="pauseRecButton" class="hidden icon-button grid h-14 w-14 place-items-center rounded-2xl bg-white text-sm font-black text-[var(--ink)]" type="button" aria-label="Pausar">II</button>
+                            <button id="playRecButton" class="hidden icon-button grid h-14 w-14 place-items-center rounded-2xl bg-white text-sm font-black text-[var(--ink)]" type="button" aria-label="Reproducir">▶</button>
+                            
+                            <button id="recordButton" class="tool-button min-h-32 rounded-[24px] bg-[var(--red)] px-4 py-3 text-sm font-black text-white w-full" type="button">REC</button>
+                            <button id="stopButton" class="hidden tool-button min-h-32 rounded-[24px] bg-[var(--red)] px-4 py-3 text-sm font-black text-white w-full" type="button">STOP</button>
+                            
+                            <button id="listenpauseButton" class="hidden tool-button min-h-32 rounded-[24px] bg-[var(--blue)] px-4 py-3 text-sm font-black text-white w-full" type="button">Escuchar</button>
+
+                            <button id="abortButton" class="hidden icon-button grid h-14 w-14 place-items-center rounded-2xl bg-white text-sm font-black text-[var(--ink)] pl-2 pr-2" type="button" aria-label="Abort">Abort</button>
+                        </div>
+                        <output id="recordingTimer" class="mt-3 block text-center font-mono text-sm font-black text-white">00:00</output>
+                    </section>
+
+                    <!-- Importacion de audio. -->
+                    <section id="importSection" class="hidden panel-soft mb-5 rounded-[24px] border-dashed p-4">
+                        <label class="mb-3 block text-sm font-black" for="audioFile">Importacion</label>
+                        <input class="w-full text-sm font-semibold text-neutral-600 file:mr-3 file:rounded-2xl file:border-0 file:bg-[var(--ink)] file:px-4 file:py-2 file:text-sm file:font-black file:text-white" id="audioFile" type="file" accept="audio/*">
+                    </section>
+
+                    <!-- Modelo de transcripcion. -->
+                    <label class="mb-5 block">
+                        <span class="mb-2 block text-sm font-black">Models</span>
+                        <select class="h-12 w-full rounded-[20px] border-2 border-[var(--ink)] bg-white px-4 text-sm font-bold outline-none focus:ring-4 focus:ring-[var(--blue)]/20" id="captureModel">
+                            <option>whisper-base</option>
+                            <option>whisper-small</option>
+                            <option>whisper-medium</option>
+                            <option>whisper-large</option>
+                        </select>
+                    </label>
+
+                    <button id="transcribeButton" class="tool-button mb-auto rounded-[24px] bg-[var(--blue)] px-5 py-4 text-sm font-black text-white" type="button">Transcribir</button>
+                </aside>
+
+                <!-- Transcription workspace: textarea principal y metadatos. -->
+                <section class="panel flex flex-col min-h-[520px] rounded-[28px] p-4 sm:p-5">
+                    <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                        <div>
+                            <div class="mb-2 inline-flex rounded-md border-2 border-[var(--ink)] bg-[var(--violet)] px-3 py-1 text-xs font-black">Salida</div>
+                            <h2 class="text-2xl font-black leading-tight sm:text-3xl">Transcripcion y audio</h2>
+                        </div>
+                        <div class="flex gap-2">
+                            <button id="saveLibraryButton" class="icon-button rounded-2xl bg-white px-4 py-2 text-sm font-black" type="button">Guardar en la Biblioteca</button>
+                            <button id="copyTranscriptionButton" class="icon-button rounded-2xl bg-white px-4 py-2 text-sm font-black" type="button">Copiar Transcripcion</button>
+                        </div>
+                    </div>
+
+                    <textarea id="transcriptionText" class="note-paper min-h-[310px] flex-1 resize-none rounded-[26px] border-2 border-[var(--ink)] bg-white p-5 pl-12 text-base leading-7 outline-none focus:ring-4 focus:ring-[var(--blue)]/20" placeholder="La transcripcion aparecera aqui..."></textarea>
+
+                    <div class="mt-4 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-center">
+                        
+                        <button class="tool-button rounded-[22px] bg-[var(--ink)] px-5 py-3 text-sm font-black text-white" type="button">Exportar audio y transcripcion</button>
+                    </div>
+                </section>
+            </div>
+        </section>
+
+        <!-- Screen: Biblioteca -->
+        <section class="screen flex-1 flex-col gap-4" id="biblioteca">
+            <div class="grid flex-1 gap-4 xl:grid-cols-[380px_minmax(0,1fr)]">
+
+                <!-- Library sidebar: busqueda y lista de notas. -->
+                <aside class="panel flex min-h-[420px] flex-col rounded-[28px] p-4 sm:p-5">
+                    <div class="mb-5 flex items-center justify-between gap-3">
+                        <div>
+                            <h2 class="text-2xl font-black">Biblioteca</h2>
+                            <p class="text-sm font-semibold text-neutral-500">Archivo de notas</p>
+                        </div>
+                        <button class="tool-button rounded-2xl bg-[var(--yellow)] px-4 py-2 text-sm font-black" type="button">Nuevo</button>
+                    </div>
+
+                    <input class="mb-4 h-12 rounded-[20px] border-2 border-[var(--ink)] bg-white px-4 text-sm font-bold outline-none focus:ring-4 focus:ring-[var(--blue)]/20" type="search" placeholder="Buscar nota">
+
+                    <div class="flex flex-1 flex-col gap-3 overflow-auto" role="listbox" tabindex="0">
+                        <button class="note-row active rounded-[24px] p-4 text-left" type="button">
+                            <span class="block text-sm font-black">Reunion semanal</span>
+                            <span class="mt-1 block text-xs font-bold text-neutral-500">13/07/2026 - 12:40</span>
+                        </button>
+                        <button class="note-row rounded-[24px] bg-white/70 p-4 text-left" type="button">
+                            <span class="block text-sm font-black">Nota de voz</span>
+                            <span class="mt-1 block text-xs font-bold text-neutral-500">12/07/2026 - 18:10</span>
+                        </button>
+                        <button class="note-row rounded-[24px] bg-white/70 p-4 text-left" type="button">
+                            <span class="block text-sm font-black">Entrevista</span>
+                            <span class="mt-1 block text-xs font-bold text-neutral-500">11/07/2026 - 09:35</span>
+                        </button>
+                    </div>
+                </aside>
+
+                <!-- Library detail: metadata y transcripcion guardada. -->
+                <section class="panel flex min-h-[520px] flex-col rounded-[28px] p-4 sm:p-5">
+                    <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                        <div>
+                            <div class="mb-2 inline-flex rotate-[-1deg] rounded-md border-2 border-[var(--ink)] bg-[var(--green)] px-3 py-1 text-xs font-black">Guardada</div>
+                            <h2 class="text-2xl font-black leading-tight sm:text-3xl">Reunion semanal</h2>
+                            <p class="text-sm font-semibold text-neutral-500">Modelo: whisper-base</p>
+                        </div>
+                        <div class="flex gap-2">
+                            <button class="tool-button rounded-2xl bg-white px-4 py-2 text-sm font-black" type="button">Editar</button>
+                            <button class="tool-button rounded-2xl bg-[var(--blue)] px-4 py-2 text-sm font-black text-white" type="button">Exportar</button>
+                        </div>
+                    </div>
+
+                    <div class="mb-4 grid gap-3 sm:grid-cols-3">
+                        <div class="panel-soft rounded-[22px] p-4">
+                            <span class="block text-xs font-black text-neutral-500">Duracion</span>
+                            <span class="mt-1 block text-2xl font-black">08:42</span>
+                        </div>
+                        <div class="panel-soft rounded-[22px] p-4">
+                            <span class="block text-xs font-black text-neutral-500">Idioma</span>
+                            <span class="mt-1 block text-2xl font-black">ES</span>
+                        </div>
+                        <div class="panel-soft rounded-[22px] p-4">
+                            <span class="block text-xs font-black text-neutral-500">Estado</span>
+                            <span class="mt-1 block text-2xl font-black">OK</span>
+                        </div>
+                    </div>
+
+                    <textarea class="note-paper min-h-[260px] flex-1 resize-none rounded-[26px] border-2 border-[var(--ink)] bg-white p-5 pl-12 text-base leading-7 outline-none focus:ring-4 focus:ring-[var(--blue)]/20">Pendiente de transcripcion guardada...</textarea>
+                </section>
+            </div>
+        </section>
+
+        <!-- Screen: Settings -->
+        <section class="screen flex-1 flex-col" id="Settings">
+            <div class="mx-auto grid w-full max-w-4xl gap-4">
+
+                <!-- Settings form: ubicacion y modelo por defecto. -->
+                <section class="panel rounded-[28px] p-4 sm:p-5">
+                    <div class="mb-5">
+                        <div class="mb-2 inline-flex rotate-[1deg] rounded-md border-2 border-[var(--ink)] bg-[var(--yellow)] px-3 py-1 text-xs font-black">Settings</div>
+                        <h2 class="text-2xl font-black sm:text-3xl">Preferencias del notebook</h2>
+                    </div>
+
+                    <div class="grid gap-4 md:grid-cols-2">
+                        <label class="block">
+                            <span class="mb-2 block text-sm font-black">Carpeta de biblioteca</span>
+                            <input class="h-12 w-full rounded-[20px] border-2 border-[var(--ink)] bg-white px-4 text-sm font-bold outline-none focus:ring-4 focus:ring-[var(--blue)]/20" id="libraryPath" type="text" value="Biblioteca local">
+                        </label>
+
+                        <label class="block">
+                            <span class="mb-2 block text-sm font-black">Modelo por default</span>
+                            <select class="h-12 w-full rounded-[20px] border-2 border-[var(--ink)] bg-white px-4 text-sm font-bold outline-none focus:ring-4 focus:ring-[var(--blue)]/20" id="defaultModel">
+                                <option>whisper-base</option>
+                                <option>whisper-small</option>
+                                <option>whisper-medium</option>
+                                <option>whisper-large</option>
+                            </select>
+                        </label>
+                    </div>
+                </section>
+
+                <!-- Settings toggles: preferencias binarias. -->
+                <section class="panel rounded-[28px] p-4 sm:p-5">
+                    <div class="grid gap-3">
+                        <label class="panel-soft flex items-center justify-between gap-4 rounded-[24px] p-4">
+                            <span>
+                                <span class="block text-sm font-black">Guardar audio</span>
+                                <span class="block text-sm font-semibold text-neutral-500">Conservar archivo original</span>
+                            </span>
+                            <input class="sr-only" type="checkbox" checked>
+                            <span class="toggle-track relative h-8 w-14 rounded-full border-2 border-[var(--ink)] bg-neutral-300 p-1">
+                                <span class="toggle-dot block h-5 w-5 rounded-full bg-white shadow"></span>
+                            </span>
+                        </label>
+
+                        <label class="panel-soft flex items-center justify-between gap-4 rounded-[24px] p-4">
+                            <span>
+                                <span class="block text-sm font-black">Abrir biblioteca</span>
+                                <span class="block text-sm font-semibold text-neutral-500">Mostrar nota al guardar</span>
+                            </span>
+                            <input class="sr-only" type="checkbox">
+                            <span class="toggle-track relative h-8 w-14 rounded-full border-2 border-[var(--ink)] bg-neutral-300 p-1">
+                                <span class="toggle-dot block h-5 w-5 rounded-full bg-white shadow"></span>
+                            </span>
+                        </label>
+
+                        <label class="panel-soft flex items-center justify-between gap-4 rounded-[24px] p-4">
+                            <span>
+                                <span class="block text-sm font-black">Confirmar borrado</span>
+                                <span class="block text-sm font-semibold text-neutral-500">Evitar eliminar por error</span>
+                            </span>
+                            <input class="sr-only" type="checkbox" checked>
+                            <span class="toggle-track relative h-8 w-14 rounded-full border-2 border-[var(--ink)] bg-neutral-300 p-1">
+                                <span class="toggle-dot block h-5 w-5 rounded-full bg-white shadow"></span>
+                            </span>
+                        </label>
+                    </div>
+                </section>
+
+                <div class="flex flex-col gap-2 sm:flex-row sm:justify-end">
+                    <button class="tool-button rounded-[22px] bg-white px-5 py-3 text-sm font-black" type="button">Cancelar</button>
+                    <button class="tool-button rounded-[22px] bg-[var(--blue)] px-5 py-3 text-sm font-black text-white" type="button">Guardar cambios</button>
+                </div>
+            </div>
+        </section>
+
+        
+        <!-- Debug footer: navegacion rapida para prototipar sin backend. -->
+        <footer class="mt-4 flex justify-end gap-2">
+            <button class="tool-button rounded-2xl bg-white px-4 py-2 text-xs font-black" type="button" data-debug-prev>Anterior</button>
+            <button class="tool-button rounded-2xl bg-white px-4 py-2 text-xs font-black" type="button" data-debug-next>Siguiente</button>
+        </footer>
+    </main>
+
+    <script>
+        // Pantallas disponibles. Los IDs deben coincidir con cada <section id="...">.
+        const screenIds = ["homepage", "biblioteca", "Settings"];
+
+        // Alias conservado para debug/compatibilidad con el boceto original.
+        const arrayOfScreens = screenIds;
+
+        const tabs = Array.from(document.querySelectorAll("[data-screen-target]"));
+        let currentScreenIndex = 0;
+
+        // ============================================================
+        // Capture mode + recorder prototype
+        // ============================================================
+        // Estados de grabadora inspirados en Audioger.cs/Mic.cs:
+        // idle -> recording -> paused -> recording -> recorded -> playing.
+        // Si el navegador no permite microfono en file://, se usa simulacion visual.
+
+        // Referencias a la UI de captura. Mantener estos IDs alineados con el HTML:
+        // las funciones de abajo solo cambian clases/atributos sobre estos nodos.
+        const recorderUi = {
+            recordModeButton: document.getElementById("recordModeButton"),
+            uploadModeButton: document.getElementById("uploadModeButton"),
+            recorderPanel: document.getElementById("Recorder"),
+            importPanel: document.getElementById("importSection"),
+            levelMeter: document.getElementById("levelMeter"),
+            timer: document.getElementById("recordingTimer"),
+            pauseButton: document.getElementById("pauseRecButton"),
+            resumeButton: document.getElementById("playRecButton"),
+            recordButton: document.getElementById("recordButton"),
+            stopButton: document.getElementById("stopButton"),
+            listenButton: document.getElementById("listenpauseButton"),
+            abortButton: document.getElementById("abortButton"),
+            fileInput: document.getElementById("audioFile"),
+            modelSelect: document.getElementById("captureModel"),
+            transcribeButton: document.getElementById("transcribeButton"),
+            transcription: document.getElementById("transcriptionText"),
+            saveLibraryButton: document.getElementById("saveLibraryButton"),
+            copyTranscriptionButton: document.getElementById("copyTranscriptionButton"),
+        };
+
+        // Estado unico de la grabadora.
+        // Aqui se guarda tanto el flujo real (MediaRecorder/AudioContext) como
+        // el modo simulado que permite probar la interfaz aunque el navegador
+        // bloquee el microfono o el archivo se abra desde file://.
+        const recorderState = {
+            inputMode: "record",
+            status: "idle",
+            recordingStartedAt: 0,
+            pausedStartedAt: 0,
+            pausedTotalMs: 0,
+            recordedDurationMs: 0,
+            playbackStartedAt: 0,
+            playbackPausedAtMs: 0,
+            fallbackRecording: false,
+            mediaStream: null,
+            mediaRecorder: null,
+            audioChunks: [],
+            audioUrl: null,
+            audioElement: null,
+            audioContext: null,
+            analyser: null,
+            analyserData: null,
+            meterAnimationId: null,
+            timerIntervalId: null,
+        };
+
+        // Alturas base de la forma de onda. El medidor suma variacion encima.
+        const defaultWaveHeights = [16, 40, 24, 64, 32, 80, 28, 56, 20, 48, 72, 36, 60, 24, 44, 16];
+        const waveformBars = recorderUi.recorderPanel
+            ? Array.from(recorderUi.recorderPanel.querySelectorAll(".wave-bar"))
+            : [];
+
+        /**
+         * Oculta o muestra un elemento sin fallar si la referencia no existe.
+         * Se usa para botones/paneles opcionales del prototipo.
+         */
+        function setHidden(element, shouldHide) {
+            if (!element) {
+                return;
+            }
+
+            element.classList.toggle("hidden", shouldHide);
+        }
+
+        /**
+         * Convierte milisegundos a formato mm:ss.
+         * Siempre normaliza valores negativos a cero para evitar timers raros.
+         */
+        function formatTime(milliseconds) {
+            const safeMilliseconds = Math.max(0, milliseconds);
+            const totalSeconds = Math.floor(safeMilliseconds / 1000);
+            const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
+            const seconds = String(totalSeconds % 60).padStart(2, "0");
+            return `${minutes}:${seconds}`;
+        }
+
+        /**
+         * Calcula el tiempo efectivo de grabacion.
+         * Resta el tiempo acumulado en pausa para que el contador represente
+         * solo audio grabado, no tiempo total desde que se pulso "Grabar".
+         */
+        function getRecordingElapsed(now = performance.now()) {
+            if (recorderState.status === "paused") {
+                return recorderState.pausedStartedAt - recorderState.recordingStartedAt - recorderState.pausedTotalMs;
+            }
+
+            return now - recorderState.recordingStartedAt - recorderState.pausedTotalMs;
+        }
+
+        /**
+         * Sincroniza el texto del timer segun el estado actual.
+         * - recording/paused: tiempo real de captura.
+         * - recorded: duracion final.
+         * - playing/playbackPaused: posicion de reproduccion.
+         */
+        function updateTimer() {
+            let elapsedMs = 0;
+
+            if (recorderState.status === "recording" || recorderState.status === "paused") {
+                elapsedMs = getRecordingElapsed();
+            }
+
+            if (recorderState.status === "recorded") {
+                elapsedMs = recorderState.recordedDurationMs;
+            }
+
+            if (recorderState.status === "playing") {
+                elapsedMs = recorderState.audioElement
+                    ? recorderState.audioElement.currentTime * 1000
+                    : performance.now() - recorderState.playbackStartedAt;
+
+                if (!recorderState.audioElement && elapsedMs >= recorderState.recordedDurationMs) {
+                    finishPlayback();
+                    return;
+                }
+            }
+
+            if (recorderState.status === "playbackPaused") {
+                elapsedMs = recorderState.playbackPausedAtMs;
+            }
+
+            recorderUi.timer.textContent = formatTime(elapsedMs);
+        }
+
+        /**
+         * Arranca el intervalo visual del contador.
+         * Primero limpia cualquier intervalo anterior para evitar timers dobles.
+         */
+        function startTimer() {
+            stopTimer();
+            updateTimer();
+            recorderState.timerIntervalId = window.setInterval(updateTimer, 160);
+        }
+
+        /**
+         * Detiene el intervalo del contador y libera su identificador.
+         */
+        function stopTimer() {
+            if (recorderState.timerIntervalId) {
+                window.clearInterval(recorderState.timerIntervalId);
+                recorderState.timerIntervalId = null;
+            }
+        }
+
+        /**
+         * Actualiza el medidor horizontal y las barras de onda.
+         * rawLevel puede venir del microfono real o de la simulacion; aqui se
+         * limita al rango 0..1 antes de escribir estilos.
+         */
+        function setVisualLevel(rawLevel) {
+            const level = Math.max(0, Math.min(1, rawLevel));
+            recorderUi.levelMeter.style.setProperty("--level", `${Math.round(level * 100)}%`);
+
+            waveformBars.forEach((bar, index) => {
+                const base = defaultWaveHeights[index] || 28;
+                const liveBoost = level * (28 + ((index * 11) % 38));
+                bar.style.height = `${Math.round(base + liveBoost)}px`;
+            });
+        }
+
+        /**
+         * Regresa el medidor a su estado de reposo.
+         */
+        function resetVisualLevel() {
+            recorderUi.levelMeter.style.setProperty("--level", "0%");
+
+            waveformBars.forEach((bar, index) => {
+                bar.style.height = `${defaultWaveHeights[index] || 28}px`;
+            });
+        }
+
+        /**
+         * Lee la intensidad de audio actual.
+         * Si hay AudioContext disponible usa datos reales de frecuencia; si no,
+         * genera un valor animado para que el prototipo siga comunicando estado.
+         */
+        function readAudioLevel() {
+            if (recorderState.analyser && recorderState.analyserData) {
+                recorderState.analyser.getByteFrequencyData(recorderState.analyserData);
+                const total = recorderState.analyserData.reduce((sum, value) => sum + value, 0);
+                return total / recorderState.analyserData.length / 255;
+            }
+
+            const time = performance.now() / 1000;
+            return 0.26 + Math.abs(Math.sin(time * 3.8)) * 0.42 + Math.random() * 0.28;
+        }
+
+        /**
+         * Inicia la animacion del medidor mientras haya grabacion o playback.
+         * Usa requestAnimationFrame para mantenerse sincronizado con el render.
+         */
+        function startMeter() {
+            stopMeter(false);
+            recorderUi.recorderPanel.classList.add("is-live");
+
+            const draw = () => {
+                const isLive = recorderState.status === "recording" || recorderState.status === "playing";
+
+                if (!isLive) {
+                    stopMeter();
+                    return;
+                }
+
+                setVisualLevel(readAudioLevel());
+                recorderState.meterAnimationId = window.requestAnimationFrame(draw);
+            };
+
+            draw();
+        }
+
+        /**
+         * Detiene la animacion del medidor.
+         * shouldReset permite conservar momentaneamente el nivel cuando se
+         * reinicia la animacion en el mismo flujo.
+         */
+        function stopMeter(shouldReset = true) {
+            if (recorderState.meterAnimationId) {
+                window.cancelAnimationFrame(recorderState.meterAnimationId);
+                recorderState.meterAnimationId = null;
+            }
+
+            recorderUi.recorderPanel.classList.remove("is-live");
+
+            if (shouldReset) {
+                resetVisualLevel();
+            }
+        }
+
+        /**
+         * Conecta el stream del microfono a un AnalyserNode.
+         * Este nodo no reproduce audio; solo permite leer energia/frecuencias
+         * para pintar el medidor en vivo.
+         */
+        function setupMicrophoneAnalyser(stream) {
+            const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+
+            if (!AudioContextConstructor) {
+                return;
+            }
+
+            recorderState.audioContext?.close();
+            recorderState.audioContext = new AudioContextConstructor();
+
+            const source = recorderState.audioContext.createMediaStreamSource(stream);
+            recorderState.analyser = recorderState.audioContext.createAnalyser();
+            recorderState.analyser.fftSize = 256;
+            recorderState.analyserData = new Uint8Array(recorderState.analyser.frequencyBinCount);
+            source.connect(recorderState.analyser);
+        }
+
+        /**
+         * Cierra todos los recursos asociados al microfono.
+         * Importante para apagar el indicador del navegador y liberar permisos.
+         */
+        function releaseMediaStream() {
+            recorderState.mediaStream?.getTracks().forEach((track) => track.stop());
+            recorderState.mediaStream = null;
+            recorderState.analyser = null;
+            recorderState.analyserData = null;
+
+            if (recorderState.audioContext) {
+                recorderState.audioContext.close();
+                recorderState.audioContext = null;
+            }
+        }
+
+        /**
+         * Limpia la grabacion guardada en memoria.
+         * Revoca el Object URL para no dejar blobs colgados en el navegador.
+         */
+        function cleanupRecordedAudio() {
+            recorderState.audioElement?.pause();
+            recorderState.audioElement = null;
+
+            if (recorderState.audioUrl) {
+                URL.revokeObjectURL(recorderState.audioUrl);
+                recorderState.audioUrl = null;
+            }
+
+            recorderState.audioChunks = [];
+        }
+
+        /**
+         * Refresca botones y estados bloqueados de la UI segun recorderState.
+         * Centralizarlo evita que cada accion tenga que saber que controles
+         * mostrar, ocultar, bloquear o renombrar.
+         */
+        function renderRecorderControls() {
+            const status = recorderState.status;
+            const modeLocked = status === "recording" || status === "paused" || status === "playing";
+
+            setHidden(recorderUi.recordButton, status !== "idle");
+            setHidden(recorderUi.pauseButton, status !== "recording");
+            setHidden(recorderUi.resumeButton, status !== "paused");
+            setHidden(recorderUi.stopButton, status !== "recording" && status !== "paused");
+            setHidden(recorderUi.listenButton, status !== "recorded" && status !== "playing" && status !== "playbackPaused");
+            setHidden(recorderUi.abortButton, status === "idle");
+
+            recorderUi.listenButton.textContent = status === "playing" ? "Pausar" : "Escuchar";
+            recorderUi.listenButton.setAttribute("aria-label", status === "playing" ? "Pausar reproduccion" : "Escuchar grabacion");
+
+            [recorderUi.recordModeButton, recorderUi.uploadModeButton].forEach((button) => {
+                button.disabled = modeLocked;
+                button.classList.toggle("is-locked", modeLocked);
+                button.title = modeLocked ? "No se puede cambiar de modo mientras hay audio activo." : "";
+            });
+        }
+
+        /**
+         * Cambia entre modo grabar e importar archivo.
+         * El cambio se bloquea mientras hay audio activo para no mezclar estados.
+         */
+        function setInputMode(mode) {
+            const modeLocked = recorderState.status === "recording" ||
+                recorderState.status === "paused" ||
+                recorderState.status === "playing";
+
+            if (modeLocked) {
+                renderRecorderControls();
+                return;
+            }
+
+            recorderState.inputMode = mode;
+
+            const isRecordMode = mode === "record";
+            recorderUi.recordModeButton.classList.toggle("is-active", isRecordMode);
+            recorderUi.recordModeButton.classList.toggle("is-paper", !isRecordMode);
+            recorderUi.recordModeButton.setAttribute("aria-pressed", String(isRecordMode));
+
+            recorderUi.uploadModeButton.classList.toggle("is-active", !isRecordMode);
+            recorderUi.uploadModeButton.classList.toggle("is-paper", isRecordMode);
+            recorderUi.uploadModeButton.setAttribute("aria-pressed", String(!isRecordMode));
+
+            setHidden(recorderUi.recorderPanel, !isRecordMode);
+            setHidden(recorderUi.importPanel, isRecordMode);
+        }
+
+        /**
+         * Comienza una captura de audio.
+         * Intenta usar MediaRecorder; si no esta disponible, mantiene la UI
+         * funcionando en modo simulado para demos y pruebas locales.
+         */
+        async function startRecording() {
+            if (recorderState.status !== "idle") {
+                return;
+            }
+
+            // Una nueva captura reemplaza cualquier audio anterior.
+            cleanupRecordedAudio();
+
+            recorderState.status = "recording";
+            recorderState.recordingStartedAt = performance.now();
+            recorderState.pausedStartedAt = 0;
+            recorderState.pausedTotalMs = 0;
+            recorderState.recordedDurationMs = 0;
+            recorderState.fallbackRecording = false;
+            recorderState.audioChunks = [];
+
+            renderRecorderControls();
+            startTimer();
+
+            try {
+                // getUserMedia/MediaRecorder requieren permisos y, normalmente,
+                // un contexto seguro. En file:// pueden no existir o fallar.
+                if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+                    throw new Error("MediaRecorder no disponible en este contexto.");
+                }
+
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+
+                // Si el usuario cancelo/detuvo mientras esperaba permisos,
+                // cerramos el stream que acaba de llegar y no tocamos la UI.
+                if (recorderState.status !== "recording") {
+                    stream.getTracks().forEach((track) => track.stop());
+                    return;
+                }
+
+                recorderState.mediaStream = stream;
+                setupMicrophoneAnalyser(stream);
+
+                recorderState.mediaRecorder = new MediaRecorder(stream);
+
+                // MediaRecorder entrega el audio por partes; aqui guardamos
+                // cada chunk valido para construir el Blob al detener.
+                recorderState.mediaRecorder.addEventListener("dataavailable", (event) => {
+                    if (event.data.size > 0) {
+                        recorderState.audioChunks.push(event.data);
+                    }
+                });
+
+                recorderState.mediaRecorder.start();
+            } catch (error) {
+                console.info("Grabacion real no disponible; usando simulacion visual.", error);
+                recorderState.fallbackRecording = true;
+            }
+
+            if (recorderState.status === "recording") {
+                startMeter();
+            }
+        }
+
+        /**
+         * Pausa la captura sin descartar el audio acumulado.
+         */
+        function pauseRecording() {
+            if (recorderState.status !== "recording") {
+                return;
+            }
+
+            if (recorderState.mediaRecorder?.state === "recording") {
+                recorderState.mediaRecorder.pause();
+            }
+
+            recorderState.status = "paused";
+            recorderState.pausedStartedAt = performance.now();
+            stopTimer();
+            stopMeter();
+            updateTimer();
+            renderRecorderControls();
+        }
+
+        /**
+         * Reanuda una captura pausada y acumula el tiempo que estuvo detenida.
+         */
+        function resumeRecording() {
+            if (recorderState.status !== "paused") {
+                return;
+            }
+
+            if (recorderState.mediaRecorder?.state === "paused") {
+                recorderState.mediaRecorder.resume();
+            }
+
+            recorderState.pausedTotalMs += performance.now() - recorderState.pausedStartedAt;
+            recorderState.pausedStartedAt = 0;
+            recorderState.status = "recording";
+            startTimer();
+            startMeter();
+            renderRecorderControls();
+        }
+
+        /**
+         * Devuelve una promesa que resuelve cuando MediaRecorder termina.
+         * Esto permite esperar el evento "stop" antes de armar el Blob final.
+         */
+        function waitForRecorderStop() {
+            return new Promise((resolve) => {
+                const recorder = recorderState.mediaRecorder;
+
+                if (!recorder || recorder.state === "inactive") {
+                    resolve();
+                    return;
+                }
+
+                recorder.addEventListener("stop", resolve, { once: true });
+                recorder.stop();
+            });
+        }
+
+        /**
+         * Finaliza la captura y prepara el audio para reproducirlo.
+         * En modo simulado no habra Blob, pero se conserva una duracion minima
+         * para que playback/timer sigan teniendo una referencia.
+         */
+        async function stopRecording() {
+            if (recorderState.status !== "recording" && recorderState.status !== "paused") {
+                return;
+            }
+
+            recorderState.recordedDurationMs = Math.max(getRecordingElapsed(), 1000);
+            stopTimer();
+            stopMeter();
+
+            await waitForRecorderStop();
+
+            if (recorderState.audioChunks.length > 0) {
+                const mimeType = recorderState.mediaRecorder?.mimeType || "audio/webm";
+                const audioBlob = new Blob(recorderState.audioChunks, { type: mimeType });
+                recorderState.audioUrl = URL.createObjectURL(audioBlob);
+            }
+
+            releaseMediaStream();
+            recorderState.mediaRecorder = null;
+            recorderState.status = "recorded";
+            recorderState.playbackPausedAtMs = 0;
+            updateTimer();
+            renderRecorderControls();
+        }
+
+        /**
+         * Regresa la reproduccion al estado "recorded".
+         * Se ejecuta al terminar el audio real o al completarse la simulacion.
+         */
+        function finishPlayback() {
+            recorderState.audioElement?.pause();
+
+            if (recorderState.audioElement) {
+                recorderState.audioElement.currentTime = 0;
+            }
+
+            recorderState.status = "recorded";
+            recorderState.playbackPausedAtMs = 0;
+            stopTimer();
+            stopMeter();
+            updateTimer();
+            renderRecorderControls();
+        }
+
+        /**
+         * Reproduce el audio grabado.
+         * Si existe un Object URL usa <audio>; si no, simula playback usando
+         * elapsed time para que la UI sea demostrable sin microfono real.
+         */
+        async function playRecording() {
+            if (recorderState.status !== "recorded" && recorderState.status !== "playbackPaused") {
+                return;
+            }
+
+            recorderState.status = "playing";
+
+            if (recorderState.audioUrl) {
+                if (!recorderState.audioElement) {
+                    recorderState.audioElement = new Audio(recorderState.audioUrl);
+                    recorderState.audioElement.addEventListener("ended", finishPlayback);
+                }
+
+                if (recorderState.playbackPausedAtMs === 0) {
+                    recorderState.audioElement.currentTime = 0;
+                }
+
+                try {
+                    await recorderState.audioElement.play();
+                } catch (error) {
+                    console.info("No se pudo reproducir el audio real; usando simulacion.", error);
+                    recorderState.audioElement = null;
+                    recorderState.playbackStartedAt = performance.now() - recorderState.playbackPausedAtMs;
+                }
+            } else {
+                recorderState.playbackStartedAt = performance.now() - recorderState.playbackPausedAtMs;
+            }
+
+            renderRecorderControls();
+            startTimer();
+            startMeter();
+        }
+
+        /**
+         * Pausa la reproduccion y guarda la posicion actual para continuar.
+         */
+        function pausePlayback() {
+            if (recorderState.status !== "playing") {
+                return;
+            }
+
+            recorderState.playbackPausedAtMs = recorderState.audioElement
+                ? recorderState.audioElement.currentTime * 1000
+                : performance.now() - recorderState.playbackStartedAt;
+
+            recorderState.audioElement?.pause();
+            recorderState.status = "playbackPaused";
+            stopTimer();
+            stopMeter();
+            updateTimer();
+            renderRecorderControls();
+        }
+
+        /**
+         * Alterna entre reproducir y pausar desde el mismo boton "Escuchar".
+         */
+        function togglePlayback() {
+            if (recorderState.status === "playing") {
+                pausePlayback();
+                return;
+            }
+
+            playRecording();
+        }
+
+        /**
+         * Vuelve la grabadora al estado inicial.
+         * clearTranscription permite decidir si tambien se borra el texto
+         * generado, por ejemplo al resetear por completo.
+         */
+        function resetRecorder(options = {}) {
+            const { clearTranscription = false } = options;
+
+            if (recorderState.mediaRecorder && recorderState.mediaRecorder.state !== "inactive") {
+                recorderState.mediaRecorder.stop();
+            }
+
+            releaseMediaStream();
+            cleanupRecordedAudio();
+            stopTimer();
+            stopMeter();
+
+            recorderState.status = "idle";
+            recorderState.recordingStartedAt = 0;
+            recorderState.pausedStartedAt = 0;
+            recorderState.pausedTotalMs = 0;
+            recorderState.recordedDurationMs = 0;
+            recorderState.playbackStartedAt = 0;
+            recorderState.playbackPausedAtMs = 0;
+            recorderUi.timer.textContent = "00:00";
+
+            if (clearTranscription) {
+                recorderUi.transcription.value = "";
+            }
+
+            renderRecorderControls();
+        }
+
+        /**
+         * Genera una transcripcion ficticia segun modelo y fuente seleccionada.
+         * Es un placeholder autocontenido para conectar luego con Whisper/API.
+         */
+        function transcribeSelectedAudio() {
+            const selectedModel = recorderUi.modelSelect.value;
+            const sourceText = recorderState.inputMode === "upload"
+                ? `archivo importado${recorderUi.fileInput.files.length ? ` (${recorderUi.fileInput.files[0].name})` : ""}`
+                : ["recorded", "playing", "playbackPaused"].includes(recorderState.status)
+                    ? "grabacion recien capturada"
+                    : "audio pendiente";
+
+            const modelMessages = {
+                "whisper-base": "Transcripcion simulada con whisper-base: balance entre velocidad y claridad para notas generales.",
+                "whisper-small": "Transcripcion simulada con whisper-small: un poco mas cuidadosa con frases largas y pausas.",
+                "whisper-medium": "Transcripcion simulada con whisper-medium: mejor contexto para reuniones y entrevistas.",
+                "whisper-large": "Transcripcion simulada con whisper-large: salida mas detallada y conservadora para revisar despues.",
+            };
+
+            recorderUi.transcription.value = [
+                modelMessages[selectedModel] || `Transcripcion simulada con ${selectedModel}.`,
+                "",
+                `Fuente: ${sourceText}.`,
+                `Duracion de referencia: ${formatTime(recorderState.recordedDurationMs)}.`,
+            ].join("\n");
+        }
+
+        /**
+         * Copia la transcripcion al portapapeles.
+         * Usa Clipboard API cuando esta disponible y document.execCommand como
+         * respaldo para navegadores/contextos locales mas restrictivos.
+         */
+        async function copyTranscription() {
+            const text = recorderUi.transcription.value;
+
+            if (!text.trim()) {
+                return;
+            }
+
+            try {
+                if (navigator.clipboard?.writeText) {
+                    await navigator.clipboard.writeText(text);
+                    return;
+                }
+            } catch {
+                // En file:// algunos navegadores bloquean Clipboard API; usamos fallback.
+            }
+
+            recorderUi.transcription.select();
+            document.execCommand("copy");
+        }
+
+        // ------------------------------------------------------------
+        // Eventos de la grabadora
+        // ------------------------------------------------------------
+        // Cada handler detiene la propagacion porque el documento completo
+        // tambien escucha clicks para avanzar pantallas en modo debug.
+
+        recorderUi.recordModeButton.addEventListener("click", (event) => {
+            event.stopPropagation();
+            setInputMode("record");
+        });
+
+        recorderUi.uploadModeButton.addEventListener("click", (event) => {
+            event.stopPropagation();
+            setInputMode("upload");
+        });
+
+        recorderUi.recordButton.addEventListener("click", (event) => {
+            event.stopPropagation();
+            startRecording();
+        });
+
+        recorderUi.pauseButton.addEventListener("click", (event) => {
+            event.stopPropagation();
+            pauseRecording();
+        });
+
+        recorderUi.resumeButton.addEventListener("click", (event) => {
+            event.stopPropagation();
+            resumeRecording();
+        });
+
+        recorderUi.stopButton.addEventListener("click", (event) => {
+            event.stopPropagation();
+            stopRecording();
+        });
+
+        recorderUi.listenButton.addEventListener("click", (event) => {
+            event.stopPropagation();
+            togglePlayback();
+        });
+
+        recorderUi.abortButton.addEventListener("click", (event) => {
+            event.stopPropagation();
+            resetRecorder({ clearTranscription: false });
+        });
+
+        recorderUi.transcribeButton.addEventListener("click", (event) => {
+            event.stopPropagation();
+            transcribeSelectedAudio();
+        });
+
+        recorderUi.saveLibraryButton.addEventListener("click", (event) => {
+            event.stopPropagation();
+            resetRecorder({ clearTranscription: false });
+        });
+
+        recorderUi.copyTranscriptionButton.addEventListener("click", (event) => {
+            event.stopPropagation();
+            copyTranscription();
+        });
+
+        setInputMode("record");
+        renderRecorderControls();
+
+        /**
+         * Muestra una pantalla por ID y sincroniza el tab activo.
+         * Tambien actualiza currentScreenIndex para que la navegacion circular
+         * siga desde la pantalla seleccionada manualmente.
+         */
+        function showScreen(screenId) {
+            if (!screenIds.includes(screenId)) {
+                return;
+            }
+
+            currentScreenIndex = screenIds.indexOf(screenId);
+
+            screenIds.forEach((id) => {
+                const screen = document.getElementById(id);
+                screen.classList.toggle("active", id === screenId);
+            });
+
+            tabs.forEach((tab) => {
+                const isActive = tab.dataset.screenTarget === screenId;
+                tab.classList.toggle("active", isActive);
+                tab.setAttribute("aria-current", isActive ? "page" : "false");
+            });
+        }
+
+        /**
+         * Avanza o retrocede de forma circular entre pantallas.
+         * direction = 1 va a la siguiente; direction = -1 va a la anterior.
+         */
+        function moveScreen(direction) {
+            const nextIndex = (currentScreenIndex + direction + screenIds.length) % screenIds.length;
+            showScreen(screenIds[nextIndex]);
+        }
+
+        // ------------------------------------------------------------
+        // Eventos de navegacion del prototipo
+        // ------------------------------------------------------------
+
+        // Tabs superiores: abren una pantalla concreta.
+        tabs.forEach((tab) => {
+            tab.addEventListener("click", (event) => {
+                event.stopPropagation();
+                showScreen(tab.dataset.screenTarget);
+            });
+        });
+
+        // Botones de debug visibles al pie: recorren pantallas sin backend.
+        document.querySelector("[data-debug-prev]").addEventListener("click", (event) => {
+            event.stopPropagation();
+            moveScreen(-1);
+        });
+
+        document.querySelector("[data-debug-next]").addEventListener("click", (event) => {
+            event.stopPropagation();
+            moveScreen(1);
+        });
+
+        // Debug por teclado: flechas izquierda/derecha cambian de pantalla.
+        document.addEventListener("keydown", (event) => {
+            if (event.key === "ArrowRight") {
+                moveScreen(1);
+            }
+
+            if (event.key === "ArrowLeft") {
+                moveScreen(-1);
+            }
+        });
+
+        // Click en zonas no interactivas: cambia de pantalla para revisar rapido.
+        // Se ignoran controles para no interrumpir formularios, botones o links.
+        document.addEventListener("click", (event) => {
+            const interactiveElement = event.target.closest("button, input, select, textarea, label, a");
+
+            if (!interactiveElement) {
+                moveScreen(1);
+            }
+        });
+
+        // Helpers globales para consola:
+        // debugShowScreen("biblioteca"), debugNextScreen(), debugPrevScreen()
+        window.debugShowScreen = showScreen;
+        window.debugNextScreen = () => moveScreen(1);
+        window.debugPrevScreen = () => moveScreen(-1);
+    </script>
+</body>
+</html>

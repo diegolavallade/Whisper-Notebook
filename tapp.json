@@ -1,0 +1,14 @@
+{
+  "name": "WhisperNotebook",
+  "version": "0.3.0-beta.3",
+  "entry": "dist/index.html",
+  "window": {
+    "title": "Whisper Notebook",
+    "width": 1280,
+    "height": 800,
+    "resizable": true
+  },
+  "debug": {
+    "openDevTools": false
+  }
+}
