@@ -1,3 +1,5 @@
+"""Descubrimiento de FFmpeg/ffprobe y normalizacion de metadatos de audio."""
+
 from __future__ import annotations
 
 import json
@@ -24,6 +26,7 @@ AUDIO_MIME_BY_SUFFIX = {
 
 
 def find_ffmpeg(project_root: Path | None = None) -> str | None:
+    """Busca FFmpeg en variable de entorno, herramientas del proyecto y PATH."""
     configured = os.environ.get("WNOTEBOOK_FFMPEG", "").strip()
     executable = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
     candidates: list[Path | str | None] = [Path(configured).expanduser() if configured else None]
@@ -37,6 +40,7 @@ def find_ffmpeg(project_root: Path | None = None) -> str | None:
 
 
 def find_ffprobe(project_root: Path | None = None) -> str | None:
+    """Busca ffprobe explicitamente, junto a FFmpeg o finalmente en PATH."""
     configured = os.environ.get("WNOTEBOOK_FFPROBE", "").strip()
     if configured and Path(configured).expanduser().is_file():
         return str(Path(configured).expanduser().resolve())
@@ -50,6 +54,7 @@ def find_ffprobe(project_root: Path | None = None) -> str | None:
 
 
 def normalized_audio_mime(file_name: str, mime_type: str = "") -> str:
+    """Reconcilia MIME declarado y extension para producir un tipo reproducible."""
     suffix = Path(file_name).suffix.casefold()
     canonical = AUDIO_MIME_BY_SUFFIX.get(suffix)
     supplied = str(mime_type or "").split(";", 1)[0].strip().casefold()
@@ -59,6 +64,7 @@ def normalized_audio_mime(file_name: str, mime_type: str = "") -> str:
 
 
 def probe_media(path: Path, project_root: Path | None = None) -> dict[str, Any]:
+    """Consulta duracion, codec y formato; devuelve valores vacios si no puede leer."""
     ffprobe = find_ffprobe(project_root)
     if not ffprobe or not path.is_file():
         return {"durationMs": 0, "codec": None, "format": None}

@@ -1,3 +1,5 @@
+"""Cola en memoria para ejecutar transcripciones sin bloquear el servidor HTTP."""
+
 from __future__ import annotations
 
 import threading
@@ -12,11 +14,15 @@ from runtime.transcribers_v2 import TranscriptionError
 
 
 def _now() -> str:
+    """Devuelve una marca ISO 8601 en UTC para estados serializables."""
     return datetime.now(timezone.utc).isoformat()
 
 
 class TranscriptionJobManager:
+    """Administra ciclo de vida, progreso y cancelacion de trabajos concurrentes."""
+
     def __init__(self, registry: ProviderRegistry, jobs_dir: Path, max_workers: int = 2) -> None:
+        """Crea la cola y el directorio propietario de audios temporales."""
         self.registry = registry
         self.jobs_dir = jobs_dir.resolve()
         self.jobs_dir.mkdir(parents=True, exist_ok=True)
@@ -34,6 +40,7 @@ class TranscriptionJobManager:
         device: str,
         compute_type: str,
     ) -> dict[str, Any]:
+        """Registra un trabajo, transfiere la propiedad del audio y lo encola."""
         job_id = "job_" + uuid.uuid4().hex
         job = {
             "id": job_id,
@@ -65,6 +72,7 @@ class TranscriptionJobManager:
         return self.snapshot(job_id)
 
     def _run(self, job_id: str) -> None:
+        """Ejecuta el proveedor, traduce errores y elimina el audio en todos los casos."""
         with self._lock:
             job = self._jobs.get(job_id)
             if not job:
@@ -141,6 +149,7 @@ class TranscriptionJobManager:
             audio_path.unlink(missing_ok=True)
 
     def snapshot(self, job_id: str) -> dict[str, Any]:
+        """Devuelve un estado apto para JSON ocultando rutas y objetos de sincronizacion."""
         with self._lock:
             job = self._jobs.get(job_id)
             if not job:
@@ -152,6 +161,7 @@ class TranscriptionJobManager:
             }
 
     def cancel(self, job_id: str) -> dict[str, Any]:
+        """Solicita cancelacion cooperativa; el adaptador revisa el Event periodicamente."""
         with self._lock:
             job = self._jobs.get(job_id)
             if not job:
@@ -164,6 +174,7 @@ class TranscriptionJobManager:
             return self.snapshot(job_id)
 
     def _prune_locked(self) -> None:
+        """Conserva como maximo los 40 trabajos terminales mas recientes."""
         finished = [
             job
             for job in self._jobs.values()
@@ -176,6 +187,7 @@ class TranscriptionJobManager:
             self._jobs.pop(str(job["id"]), None)
 
     def close(self) -> None:
+        """Cancela pendientes y apaga el executor durante el cierre del host."""
         with self._lock:
             for job in self._jobs.values():
                 if job["status"] in {"queued", "running"}:

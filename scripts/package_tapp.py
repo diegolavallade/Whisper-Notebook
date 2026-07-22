@@ -1,3 +1,5 @@
+"""Compila opcionalmente y empaqueta dist junto con tapp.json para TAPP Launcher."""
+
 from __future__ import annotations
 
 import argparse
@@ -9,6 +11,7 @@ from pathlib import Path
 
 
 def parse_args() -> argparse.Namespace:
+    """Lee destino y opcion de compilacion desde la linea de comandos."""
     parser = argparse.ArgumentParser(description="Empaqueta Whisper Notebook para TAPP Launcher")
     parser.add_argument("--out", type=Path, default=None, help="Ruta del archivo .tapp")
     parser.add_argument("--build", action="store_true", help="Compilar el frontend antes de empaquetar")
@@ -16,6 +19,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> int:
+    """Valida el manifiesto y crea un ZIP .tapp con rutas relativas estables."""
     args = parse_args()
     project = Path(__file__).resolve().parent.parent
     if args.build:

@@ -1,3 +1,5 @@
+"""Sesiones de dos pasos para construir WNF grandes sin cargar el audio en memoria."""
+
 from __future__ import annotations
 
 import os
@@ -16,12 +18,16 @@ SESSION_PATTERN = re.compile(r"^pkg_[a-f0-9]{32}$")
 
 
 def _safe_stem(value: str) -> str:
+    """Reduce un titulo a una base de archivo portable."""
     stem = re.sub(r"[^a-zA-Z0-9._-]+", "-", value).strip("._-")[:80]
     return stem or "nota"
 
 
 class PackageSessionManager:
+    """Coordina descriptor JSON, subida por streaming y destino guardar/exportar."""
+
     def __init__(self, cache_dir: Path, library_getter: Callable[[], WnfLibrary]) -> None:
+        """Prepara temporales y recibe un getter para soportar migraciones de biblioteca."""
         self.cache_dir = cache_dir.resolve()
         self.upload_dir = self.cache_dir / "package-uploads"
         self.export_dir = self.cache_dir / "exports"
@@ -32,6 +38,7 @@ class PackageSessionManager:
         self._lock = threading.RLock()
 
     def create(self, descriptor: dict[str, Any], mode: str) -> dict[str, Any]:
+        """Reserva una sesion de un solo uso que queda esperando el cuerpo de audio."""
         if mode not in {"save", "export"}:
             raise ValueError("El modo de empaquetado no es válido.")
         session_id = "pkg_" + uuid.uuid4().hex
@@ -59,6 +66,7 @@ class PackageSessionManager:
         file_name: str,
         mime_type: str,
     ) -> dict[str, Any]:
+        """Copia el audio por bloques, construye el WNF y elimina siempre la subida."""
         if length <= 0 or length >= MAX_PACKAGE_BYTES:
             raise WnfValidationError("El audio está vacío o supera 16 GB.", "file_too_large")
         with self._lock:
@@ -112,6 +120,7 @@ class PackageSessionManager:
             audio_path.unlink(missing_ok=True)
 
     def snapshot(self, session_id: str) -> dict[str, Any]:
+        """Expone solo el estado serializable y la URL de descarga cuando aplica."""
         with self._lock:
             session = self._sessions.get(session_id)
             if not session:
@@ -128,6 +137,7 @@ class PackageSessionManager:
             return result
 
     def package_file(self, session_id: str) -> tuple[Path, str]:
+        """Resuelve un paquete de exportacion completado para servirlo por HTTP."""
         with self._lock:
             session = self._sessions.get(session_id)
             if not session or session["status"] != "completed" or not session["packagePath"]:
@@ -138,6 +148,7 @@ class PackageSessionManager:
             return path, str(session["fileName"] or f"{session_id}.wnf")
 
     def _prune_locked(self) -> None:
+        """Descarta sesiones y exportaciones con mas de dos horas de antiguedad."""
         threshold = time.time() - 2 * 60 * 60
         expired = [session_id for session_id, value in self._sessions.items() if value["created"] < threshold]
         for session_id in expired:

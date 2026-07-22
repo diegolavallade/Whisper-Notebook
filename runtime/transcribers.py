@@ -1,3 +1,5 @@
+"""Adaptador Beta 1 conservado como referencia; el host usa transcribers_v2."""
+
 from __future__ import annotations
 
 import json
@@ -22,6 +24,8 @@ OPENAI_MODELS = {"gpt-4o-mini-transcribe", "gpt-4o-transcribe", "whisper-1"}
 
 
 class TranscriptionError(Exception):
+    """Version historica del error normalizado de transcripcion."""
+
     def __init__(self, message: str, code: str = "transcription_failed", status: int = 422) -> None:
         super().__init__(message)
         self.code = code
@@ -29,18 +33,23 @@ class TranscriptionError(Exception):
 
 
 class TranscriberRegistry:
+    """Implementacion previa con una sola carpeta local y sin cola de progreso."""
+
     def __init__(self, project_root: Path) -> None:
+        """Fija la carpeta historica models/faster-whisper."""
         self.project_root = project_root.resolve()
         self.models_dir = self.project_root / "models" / "faster-whisper"
         self.models_dir.mkdir(parents=True, exist_ok=True)
 
     def list_local_models(self) -> list[str]:
+        """Lista subdirectorios sin validar el contenido del modelo."""
         try:
             return sorted(path.name for path in self.models_dir.iterdir() if path.is_dir())
         except OSError:
             return []
 
     def find_whisper_cli(self) -> str | None:
+        """Busca el ejecutable local en ubicaciones habituales y PATH."""
         executable = "whisper-ctranslate2.exe" if os.name == "nt" else "whisper-ctranslate2"
         candidates: list[Path | str] = []
         configured = os.environ.get("WNOTEBOOK_WHISPER_CLI")
@@ -80,6 +89,7 @@ class TranscriberRegistry:
         return None
 
     def status(self) -> dict[str, Any]:
+        """Devuelve las capacidades basicas del adaptador historico."""
         models = self.list_local_models()
         cli = self.find_whisper_cli()
         return {
@@ -99,6 +109,7 @@ class TranscriberRegistry:
         device: str = "auto",
         compute_type: str = "int8",
     ) -> dict[str, Any]:
+        """Enruta entre el CLI local antiguo y la API remota."""
         if provider == "local":
             return self._transcribe_local(audio_path, model, language, device, compute_type)
         if provider == "openai":
@@ -106,6 +117,7 @@ class TranscriberRegistry:
         raise TranscriptionError("Selecciona Whisper local u OpenAI para transcribir.", "provider_required", 409)
 
     def _resolve_model_dir(self, model: str) -> Path:
+        """Resuelve un nombre simple exclusivamente bajo la carpeta de modelos."""
         if not MODEL_PATTERN.fullmatch(model):
             raise TranscriptionError("El nombre del modelo local no es válido.", "invalid_model")
         directories = [path for path in self.models_dir.iterdir() if path.is_dir()]
@@ -131,6 +143,7 @@ class TranscriberRegistry:
         *,
         retried_on_cpu: bool = False,
     ) -> dict[str, Any]:
+        """Ejecuta whisper-ctranslate2 y aplica el fallback CPU original."""
         cli = self.find_whisper_cli()
         if not cli:
             raise TranscriptionError(
@@ -210,6 +223,7 @@ class TranscriberRegistry:
             raise TranscriptionError(f"Whisper local no produjo una transcripción. {diagnostic}", "local_cli_failed")
 
     def _transcribe_openai(self, audio_path: Path, model: str, language: str) -> dict[str, Any]:
+        """Construye la solicitud multipart historica para un unico archivo."""
         api_key = os.environ.get("OPENAI_API_KEY")
         if not api_key:
             raise TranscriptionError("OPENAI_API_KEY no está configurada en el proceso local.", "openai_key_missing", 409)

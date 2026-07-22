@@ -1,3 +1,5 @@
+"""Catalogo estable que desacopla la API de los motores de transcripcion."""
+
 from __future__ import annotations
 
 import hashlib
@@ -30,6 +32,7 @@ def _capabilities(
     hardware: str,
     platforms: list[str],
 ) -> dict[str, Any]:
+    """Traduce capacidades internas a la forma camelCase consumida por la UI."""
     return {
         "cost": cost,
         "privacy": privacy,
@@ -43,19 +46,23 @@ def _capabilities(
 
 
 class ProviderRegistry:
-    """Catalogo estable entre la UI, los trabajos y motores intercambiables."""
+    """Cataloga, detecta y enruta motores sin filtrar detalles a los trabajos."""
 
     def __init__(self, project_root: Path, api_key_getter: Callable[[], str | None] | None = None) -> None:
+        """Inicializa el nucleo compartido y su proveedor seguro de API keys."""
         self.project_root = project_root.resolve()
         self.core = TranscriberRegistry(self.project_root, api_key_getter)
 
     def configure_model_paths(self, paths: list[str] | None) -> None:
+        """Propaga al nucleo la prioridad configurada de carpetas de modelos."""
         self.core.configure_model_paths(paths)
 
     def find_ffmpeg(self) -> str | None:
+        """Expone descubrimiento de FFmpeg a servicios que comparten el registro."""
         return self.core.find_ffmpeg()
 
     def _whisper_cpp_models(self) -> list[dict[str, str]]:
+        """Descubre GGML/GGUF, elimina duplicados y crea IDs independientes de ruta."""
         models: list[dict[str, str]] = []
         seen: set[str] = set()
         seen_names: set[str] = set()
@@ -99,6 +106,7 @@ class ProviderRegistry:
         return models
 
     def find_whisper_cpp(self) -> str | None:
+        """Busca whisper-cli en configuracion, herramientas integradas y PATH."""
         executable_names = ["whisper-cli.exe", "main.exe"] if os.name == "nt" else ["whisper-cli", "main"]
         configured = os.environ.get("WNOTEBOOK_WHISPER_CPP")
         candidates: list[Path | str] = []
@@ -121,6 +129,7 @@ class ProviderRegistry:
         return None
 
     def engines(self) -> list[dict[str, Any]]:
+        """Construye descriptores de disponibilidad, modelos y capacidades de la UI."""
         faster_models = self.core.list_local_models()
         whisper_cpp_models = self._whisper_cpp_models()
         faster_cli = self.core.find_whisper_cli()
@@ -194,6 +203,7 @@ class ProviderRegistry:
         ]
 
     def status(self) -> dict[str, Any]:
+        """Resume el catalogo y conserva campos de compatibilidad para el frontend."""
         engines = self.engines()
         faster = next(engine for engine in engines if engine["id"] == "faster-whisper")
         whisper_cpp = next(engine for engine in engines if engine["id"] == "whisper-cpp")
@@ -229,6 +239,7 @@ class ProviderRegistry:
         progress: ProgressCallback | None = None,
         cancel_event: Event | None = None,
     ) -> dict[str, Any]:
+        """Normaliza el ID y delega en faster-whisper, OpenAI o whisper.cpp."""
         provider = "faster-whisper" if provider == "local" else provider
         if provider == "faster-whisper":
             return self.core.transcribe(
@@ -257,6 +268,7 @@ class ProviderRegistry:
         raise TranscriptionError("El motor de transcripción no está registrado.", "provider_required", 409)
 
     def _resolve_whisper_cpp_model(self, identifier: str) -> Path:
+        """Resuelve solo modelos descubiertos, por ID estable o nombre canonico."""
         models = self._whisper_cpp_models()
         match = next(
             (
@@ -278,6 +290,7 @@ class ProviderRegistry:
         progress: ProgressCallback | None,
         cancel_event: Event | None,
     ) -> dict[str, Any]:
+        """Prepara WAV si hace falta, ejecuta whisper-cli y normaliza su texto."""
         executable = self.find_whisper_cpp()
         if not executable:
             raise TranscriptionError("No se encontró whisper-cli.", "whisper_cpp_missing", 409)
@@ -357,4 +370,5 @@ class ProviderRegistry:
             }
 
     def verify_openai_key(self) -> dict[str, Any]:
+        """Delega una comprobacion minima de la credencial en el adaptador remoto."""
         return self.core.verify_openai_key()

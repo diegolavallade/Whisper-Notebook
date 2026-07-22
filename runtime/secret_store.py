@@ -1,3 +1,5 @@
+"""Almacen de secretos que evita exponer credenciales al navegador o al disco plano."""
+
 from __future__ import annotations
 
 import ctypes
@@ -10,10 +12,14 @@ OPENAI_SECRET_NAME = "openai-api-key"
 
 
 class SecretStoreError(RuntimeError):
+    """Fallo esperado al interactuar con el almacen seguro del sistema."""
+
     pass
 
 
 class SecretBackend(Protocol):
+    """Contrato minimo implementado por cualquier backend de credenciales."""
+
     @property
     def available(self) -> bool: ...
 
@@ -45,6 +51,8 @@ class MemorySecretBackend:
 
 
 class UnavailableSecretBackend:
+    """Implementacion explicita para plataformas sin un backend seguro soportado."""
+
     @property
     def available(self) -> bool:
         return False
@@ -80,11 +88,14 @@ if os.name == "nt":
 
 
 class WindowsCredentialBackend:
+    """Adaptador ctypes para credenciales genericas de Windows Credential Manager."""
+
     CRED_TYPE_GENERIC = 1
     CRED_PERSIST_LOCAL_MACHINE = 2
     ERROR_NOT_FOUND = 1168
 
     def __init__(self, namespace: str = "WhisperNotebook") -> None:
+        """Configura firmas Win32 solo cuando el proceso corre en Windows."""
         self.namespace = namespace
         self._available = os.name == "nt"
         if not self._available:
@@ -106,12 +117,15 @@ class WindowsCredentialBackend:
 
     @property
     def available(self) -> bool:
+        """Indica si las funciones de Credential Manager pueden utilizarse."""
         return self._available
 
     def _target(self, name: str) -> str:
+        """Aisla las credenciales de la app bajo un namespace estable."""
         return f"{self.namespace}/{name}"
 
     def read(self, name: str) -> str | None:
+        """Lee y libera la estructura Win32 sin conservar copias adicionales."""
         if not self.available:
             return None
         pointer = ctypes.POINTER(CREDENTIALW)()
@@ -130,6 +144,7 @@ class WindowsCredentialBackend:
             self._advapi.CredFree(pointer)
 
     def write(self, name: str, value: str) -> None:
+        """Persiste UTF-8 como credencial generica asociada a la maquina local."""
         if not self.available:
             raise SecretStoreError("Windows Credential Manager no esta disponible.")
         raw = value.encode("utf-8")
@@ -147,6 +162,7 @@ class WindowsCredentialBackend:
             raise SecretStoreError(f"Windows no pudo guardar la credencial (error {error}).")
 
     def delete(self, name: str) -> None:
+        """Elimina una credencial; no considera error que ya no exista."""
         if not self.available:
             return
         if not self._advapi.CredDeleteW(self._target(name), self.CRED_TYPE_GENERIC, 0):
@@ -156,7 +172,10 @@ class WindowsCredentialBackend:
 
 
 class SecretStore:
+    """Selecciona backend y aplica la precedencia entorno sobre almacenamiento."""
+
     def __init__(self, backend: SecretBackend | None = None) -> None:
+        """Permite inyectar backend en pruebas y elige Credential Manager en Windows."""
         requested = os.environ.get("WNOTEBOOK_SECRET_BACKEND", "").casefold()
         if backend is not None:
             self.backend = backend
@@ -168,10 +187,12 @@ class SecretStore:
             self.backend = UnavailableSecretBackend()
 
     def get_openai_key(self) -> str | None:
+        """Devuelve la clave al runtime, priorizando OPENAI_API_KEY."""
         environment_key = os.environ.get("OPENAI_API_KEY", "").strip()
         return environment_key or self.backend.read(OPENAI_SECRET_NAME)
 
     def status(self) -> dict[str, object]:
+        """Describe existencia y origen de la clave sin incluir nunca su valor."""
         environment_key = bool(os.environ.get("OPENAI_API_KEY", "").strip())
         stored_key = bool(self.backend.read(OPENAI_SECRET_NAME))
         source = "environment" if environment_key else "system" if stored_key else "none"
@@ -190,6 +211,7 @@ class SecretStore:
         }
 
     def save_openai_key(self, value: str) -> dict[str, object]:
+        """Valida superficialmente y guarda una clave en el backend seguro."""
         key = str(value or "").strip()
         if len(key) < 20 or len(key) > 512 or any(character.isspace() for character in key):
             raise ValueError("La API key no tiene un formato valido.")
@@ -197,5 +219,6 @@ class SecretStore:
         return self.status()
 
     def delete_openai_key(self) -> dict[str, object]:
+        """Elimina solo la clave persistida; una variable de entorno permanece activa."""
         self.backend.delete(OPENAI_SECRET_NAME)
         return self.status()

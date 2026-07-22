@@ -1,3 +1,5 @@
+"""Regresiones de proveedores, secretos y empaquetado introducidas en Beta 2."""
+
 from __future__ import annotations
 
 import os

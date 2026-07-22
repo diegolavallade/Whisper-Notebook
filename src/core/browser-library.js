@@ -1,3 +1,8 @@
+/**
+ * Biblioteca de respaldo para ejecucion sin host local.
+ * Guarda paquetes WNF completos en IndexedDB y preferencias ligeras en
+ * localStorage, conservando la misma interfaz publica que HostLibrary.
+ */
 import { readWnfAudio, readWnfPackage } from "./wnf.js";
 
 const DATABASE_NAME = "whisper-notebook-library";
@@ -25,6 +30,7 @@ const DEFAULT_CONFIG = Object.freeze({
   modelPaths: [],
 });
 
+/** Abre la base y crea el almacen de notas durante la primera migracion. */
 function openDatabase() {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
@@ -40,6 +46,7 @@ function openDatabase() {
   });
 }
 
+/** Ejecuta una operacion IndexedDB y cierra la conexion al terminar. */
 async function runTransaction(mode, operation) {
   const database = await openDatabase();
   try {
@@ -62,6 +69,7 @@ async function runTransaction(mode, operation) {
   }
 }
 
+/** Implementa persistencia local sin capacidades de transcripcion ni FFmpeg. */
 export class BrowserLibrary {
   constructor() {
     this.mode = "browser";
@@ -72,6 +80,7 @@ export class BrowserLibrary {
     };
   }
 
+  /** Lista resumenes filtrados por papelera/carpeta sin devolver los blobs WNF. */
   async listNotes({ scope = "library", folderId = null } = {}) {
     const records = (await runTransaction("readonly", (store) => store.getAll())) || [];
     return records
@@ -81,6 +90,7 @@ export class BrowserLibrary {
       .sort((left, right) => String(right.updatedAt).localeCompare(String(left.updatedAt)));
   }
 
+  /** Valida un WNF, conserva organizacion previa y lo inserta o reemplaza. */
   async savePackage(packageBlob) {
     const parsed = await readWnfPackage(packageBlob);
     const existing = await this.getRecord(parsed.metadata.id).catch(() => null);
@@ -98,12 +108,14 @@ export class BrowserLibrary {
     return summary;
   }
 
+  /** Recupera el registro IndexedDB completo o falla si ya no existe. */
   async getRecord(id) {
     const record = await runTransaction("readonly", (store) => store.get(id));
     if (!record) throw new Error("La nota no existe en la biblioteca.");
     return record;
   }
 
+  /** Proyecta un registro al contrato de detalle usado por main.js. */
   async getNote(id) {
     const record = await this.getRecord(id);
     return {
@@ -113,23 +125,28 @@ export class BrowserLibrary {
     };
   }
 
+  /** Devuelve el paquete WNF original almacenado. */
   async getPackage(id) {
     return (await this.getRecord(id)).packageBlob;
   }
 
+  /** Extrae el audio del paquete WNF bajo demanda. */
   async getAudio(id) {
     return readWnfAudio(await this.getPackage(id));
   }
 
+  /** Crea una URL temporal que el llamador debe revocar. */
   async createAudioSource(id) {
     const audio = await this.getAudio(id);
     return { url: URL.createObjectURL(audio.blob), revoke: true };
   }
 
+  /** Elimina definitivamente una nota del almacen. */
   async deleteNote(id) {
     await runTransaction("readwrite", (store) => store.delete(id));
   }
 
+  /** Marca una nota como enviada a papelera sin alterar su WNF. */
   async trashNote(id) {
     const record = await this.getRecord(id);
     record.trashedAt = new Date().toISOString();
@@ -137,6 +154,7 @@ export class BrowserLibrary {
     return { trashed: true, id };
   }
 
+  /** Quita la marca de papelera y devuelve el resumen actualizado. */
   async restoreNote(id) {
     const record = await this.getRecord(id);
     record.trashedAt = null;
@@ -145,6 +163,7 @@ export class BrowserLibrary {
     return summary;
   }
 
+  /** Cambia la asignacion de carpeta en el registro de organizacion. */
   async moveNote(id, folderId) {
     const record = await this.getRecord(id);
     record.folderId = folderId || "";
@@ -153,6 +172,7 @@ export class BrowserLibrary {
     return summary;
   }
 
+  /** Lee carpetas de localStorage y calcula sus conteos con notas activas. */
   async listFolders() {
     let folders = [];
     try {
@@ -167,6 +187,7 @@ export class BrowserLibrary {
     }));
   }
 
+  /** Crea una carpeta con nombre normalizado y unico sin distincion de mayusculas. */
   async createFolder(name) {
     const cleanName = String(name || "").trim().replace(/\s+/g, " ").slice(0, 80);
     if (!cleanName) throw new Error("Escribe un nombre para la carpeta.");
@@ -179,6 +200,7 @@ export class BrowserLibrary {
     return { ...folder, noteCount: 0 };
   }
 
+  /** Renombra una carpeta existente y persiste solo sus campos estables. */
   async renameFolder(id, name) {
     const folders = await this.listFolders();
     const folder = folders.find((item) => item.id === id);
@@ -189,6 +211,7 @@ export class BrowserLibrary {
     return folder;
   }
 
+  /** Elimina la carpeta y mueve sus notas a la raiz logica. */
   async deleteFolder(id) {
     const folders = await this.listFolders();
     localStorage.setItem(FOLDERS_KEY, JSON.stringify(folders.filter((folder) => folder.id !== id).map(({ noteCount, ...item }) => item)));
@@ -196,6 +219,7 @@ export class BrowserLibrary {
     await Promise.all(notes.map((note) => this.moveNote(note.id, "")));
   }
 
+  /** Combina preferencias guardadas con valores predeterminados actuales. */
   async getConfig() {
     try {
       const stored = JSON.parse(localStorage.getItem(CONFIG_KEY) || "{}");
@@ -205,18 +229,21 @@ export class BrowserLibrary {
     }
   }
 
+  /** Persiste preferencias compatibles con el modo navegador. */
   async saveConfig(config) {
     const value = { ...DEFAULT_CONFIG, ...config };
     localStorage.setItem(CONFIG_KEY, JSON.stringify(value));
     return value;
   }
 
+  /** Explica de forma estable por que esta capacidad requiere el host. */
   async transcribe() {
     const error = new Error("La transcripción requiere ejecutar run.ps1 y configurar un proveedor.");
     error.code = "host_required";
     throw error;
   }
 
+  /** Explica de forma estable por que FFmpeg no esta disponible en este modo. */
   async convertAudio() {
     const error = new Error("La conversión requiere ejecutar run.ps1 para usar FFmpeg.");
     error.code = "host_required";

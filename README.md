@@ -18,6 +18,13 @@ Para recompilar al arrancar:
 .\run.ps1 -Rebuild
 ```
 
+## Arquitectura y mapa del código
+
+La guía [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) recorre los puntos de
+entrada, el estado del frontend, la API local, los trabajos en segundo plano,
+la persistencia, la seguridad y las piezas heredadas. Es el punto de partida
+recomendado antes de modificar un flujo completo.
+
 ## Formato WNF
 
 Un `.wnf` es un ZIP con extensión propia. La versión 1 contiene:

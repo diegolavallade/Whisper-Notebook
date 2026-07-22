@@ -1,8 +1,10 @@
+/** Prepara para E2E un host real con datos aislados y lo cierra al finalizar. */
 import { spawn, spawnSync } from "node:child_process";
 import { rm } from "node:fs/promises";
 import path from "node:path";
 
 function stopProcess(child) {
+  // taskkill incluye procesos descendientes como FFmpeg en Windows.
   if (!child?.pid) return;
   if (process.platform === "win32") {
     spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
@@ -12,6 +14,7 @@ function stopProcess(child) {
 }
 
 async function waitForHost(child, expectedDataPath) {
+  // Ademas de responder, el host debe confirmar el data root temporal esperado.
   const deadline = Date.now() + 20_000;
   while (Date.now() < deadline) {
     if (child.exitCode !== null) throw new Error(`El host de pruebas terminó con código ${child.exitCode}.`);

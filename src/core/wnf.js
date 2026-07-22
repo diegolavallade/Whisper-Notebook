@@ -1,3 +1,7 @@
+/**
+ * Lector y escritor WNF para el modo puramente navegador.
+ * El host Python implementa el mismo contrato con streaming y limites mayores.
+ */
 import JSZip from "jszip";
 import { audioExtension, countWords, isSafeArchivePath, safeFileStem } from "./utils.js";
 
@@ -6,6 +10,7 @@ export const WNF_FORMAT = "whisper-notebook-file";
 export const WNF_VERSION = 1;
 export const MAX_WNF_BYTES = 1024 * 1024 * 1024;
 
+/** Error de validacion con codigo estable para mostrar o probar la causa. */
 export class WnfError extends Error {
   constructor(message, code = "invalid_wnf") {
     super(message);
@@ -14,6 +19,7 @@ export class WnfError extends Error {
   }
 }
 
+/** Exige un objeto JSON no nulo y no compuesto por una lista. */
 function requireObject(value, label) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new WnfError(`${label} no tiene una estructura válida.`);
@@ -21,6 +27,7 @@ function requireObject(value, label) {
   return value;
 }
 
+/** Lee y parsea una entrada JSON aplicando ruta segura y limite defensivo. */
 async function readJson(zip, path, label, maxLength = 1024 * 1024) {
   if (!isSafeArchivePath(path)) throw new WnfError(`La ruta de ${label} no es segura.`);
   const entry = zip.file(path);
@@ -34,6 +41,7 @@ async function readJson(zip, path, label, maxLength = 1024 * 1024) {
   }
 }
 
+/** Valida identidad, version, ID y rutas declaradas por manifest.json. */
 function validateManifest(manifest) {
   requireObject(manifest, "manifest.json");
   if (manifest.format !== WNF_FORMAT) throw new WnfError("El archivo no es una nota de Whisper Notebook.");
@@ -49,6 +57,10 @@ function validateManifest(manifest) {
   }
 }
 
+/**
+ * Crea un paquete WNF v1 autocontenido; el audio usa STORE porque normalmente
+ * ya esta comprimido y el resto de entradas usa DEFLATE.
+ */
 export async function createWnfPackage({
   id,
   title,
@@ -144,6 +156,7 @@ export async function createWnfPackage({
   };
 }
 
+/** Valida y lee un WNF; el audio solo se materializa cuando includeAudio es true. */
 export async function readWnfPackage(blob, { includeAudio = false } = {}) {
   if (!(blob instanceof Blob)) throw new WnfError("No se recibió un archivo válido.");
   if (blob.size > MAX_WNF_BYTES) throw new WnfError("El archivo WNF supera 1 GB.", "file_too_large");
@@ -180,6 +193,7 @@ export async function readWnfPackage(blob, { includeAudio = false } = {}) {
   return result;
 }
 
+/** Extrae el audio original y reconstruye nombre y MIME desde los metadatos. */
 export async function readWnfAudio(blob) {
   const note = await readWnfPackage(blob, { includeAudio: true });
   return {

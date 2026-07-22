@@ -1,7 +1,13 @@
+/**
+ * Frontera de persistencia y servicios para la interfaz.
+ * HostLibrary habla con la API local; createLibrary cae de forma transparente
+ * a BrowserLibrary cuando el host no responde durante el arranque.
+ */
 import { BrowserLibrary } from "./browser-library.js";
 
 const REQUEST_TIMEOUT_MS = 1800;
 
+/** Ejecuta fetch y convierte respuestas de error del host en Error enriquecido. */
 async function request(url, options = {}) {
   const response = await fetch(url, options);
   if (response.ok) return response;
@@ -21,6 +27,7 @@ async function request(url, options = {}) {
   throw error;
 }
 
+/** Exige una respuesta JSON valida despues de aplicar el manejo comun de errores. */
 async function requestJson(url, options = {}) {
   const response = await request(url, options);
   const contentType = response.headers.get("content-type") || "";
@@ -28,6 +35,7 @@ async function requestJson(url, options = {}) {
   return response.json();
 }
 
+/** Cliente de la API local que implementa el contrato consumido por main.js. */
 export class HostLibrary {
   constructor(status) {
     this.mode = "host";
@@ -35,16 +43,19 @@ export class HostLibrary {
     this.sessionToken = status.sessionToken;
   }
 
+  /** Añade el token efimero requerido por todas las operaciones mutables. */
   mutationHeaders(headers = {}) {
     return { ...headers, "X-WN-Session": this.sessionToken };
   }
 
+  /** Refresca capacidades y rota el token de sesion si el host lo cambio. */
   async refreshStatus() {
     this.status = await requestJson("/api/status");
     this.sessionToken = this.status.sessionToken;
     return this.status;
   }
 
+  /** Consulta resumenes de biblioteca, papelera o una carpeta concreta. */
   listNotes({ scope = "library", folderId = null } = {}) {
     const parameters = new URLSearchParams();
     if (scope === "trash") parameters.set("scope", "trash");
@@ -53,6 +64,7 @@ export class HostLibrary {
     return requestJson(`/api/library${query}`);
   }
 
+  /** Importa al host un paquete WNF ya construido. */
   savePackage(packageBlob) {
     return requestJson("/api/library", {
       method: "POST",
@@ -61,14 +73,17 @@ export class HostLibrary {
     });
   }
 
+  /** Obtiene metadatos, segmentos y transcripcion de una nota. */
   getNote(id) {
     return requestJson(`/api/library/${encodeURIComponent(id)}`);
   }
 
+  /** Descarga como Blob el contenedor WNF completo. */
   async getPackage(id) {
     return (await request(`/api/library/${encodeURIComponent(id)}/file`)).blob();
   }
 
+  /** Descarga el audio y recupera nombre/MIME desde los encabezados HTTP. */
   async getAudio(id) {
     const response = await request(`/api/library/${encodeURIComponent(id)}/audio`);
     const disposition = response.headers.get("content-disposition") || "";
@@ -80,14 +95,17 @@ export class HostLibrary {
     };
   }
 
+  /** Devuelve una URL del host apta para streaming y solicitudes Range. */
   async createAudioSource(id) {
     return { url: `/api/library/${encodeURIComponent(id)}/audio`, revoke: false };
   }
 
+  /** Solicita duracion, codec y formato detectados por ffprobe. */
   getMediaInfo(id) {
     return requestJson(`/api/library/${encodeURIComponent(id)}/media`);
   }
 
+  /** Mueve a papelera o elimina definitivamente segun permanent. */
   deleteNote(id, { permanent = false } = {}) {
     return requestJson(`/api/library/${encodeURIComponent(id)}${permanent ? "?permanent=1" : ""}`, {
       method: "DELETE",
@@ -95,10 +113,12 @@ export class HostLibrary {
     });
   }
 
+  /** Alias explicito para el borrado recuperable. */
   trashNote(id) {
     return this.deleteNote(id);
   }
 
+  /** Restaura una nota actualmente ubicada en la papelera. */
   restoreNote(id) {
     return requestJson(`/api/library/${encodeURIComponent(id)}`, {
       method: "PUT",
@@ -107,10 +127,12 @@ export class HostLibrary {
     });
   }
 
+  /** Lista carpetas y conteos mantenidos fuera de los paquetes WNF. */
   listFolders() {
     return requestJson("/api/library-folders");
   }
 
+  /** Crea una carpeta logica en el estado de biblioteca. */
   createFolder(name) {
     return requestJson("/api/library-folders", {
       method: "POST",
@@ -119,6 +141,7 @@ export class HostLibrary {
     });
   }
 
+  /** Cambia el nombre de una carpeta logica. */
   renameFolder(id, name) {
     return requestJson(`/api/library-folders/${encodeURIComponent(id)}`, {
       method: "PUT",
@@ -127,6 +150,7 @@ export class HostLibrary {
     });
   }
 
+  /** Elimina la carpeta sin eliminar las notas asignadas. */
   deleteFolder(id) {
     return requestJson(`/api/library-folders/${encodeURIComponent(id)}`, {
       method: "DELETE",
@@ -134,6 +158,7 @@ export class HostLibrary {
     });
   }
 
+  /** Actualiza solamente la asignacion de carpeta de una nota. */
   moveNote(id, folderId) {
     return requestJson(`/api/library/${encodeURIComponent(id)}`, {
       method: "PUT",
@@ -142,6 +167,7 @@ export class HostLibrary {
     });
   }
 
+  /** Actualiza contenido editable y organizacion en una sola solicitud. */
   updateNote(id, { title, transcript, folderId }) {
     return requestJson(`/api/library/${encodeURIComponent(id)}`, {
       method: "PUT",
@@ -150,10 +176,12 @@ export class HostLibrary {
     });
   }
 
+  /** Lee la configuracion saneada por el host. */
   getConfig() {
     return requestJson("/api/config");
   }
 
+  /** Guarda preferencias y refresca las capacidades que dependan de ellas. */
   saveConfig(config) {
     return requestJson("/api/config", {
       method: "PUT",
@@ -165,6 +193,7 @@ export class HostLibrary {
     });
   }
 
+  /** Reserva una sesion host para guardar o exportar audio mediante streaming. */
   async createPackageSession(descriptor, mode) {
     return requestJson("/api/package-sessions", {
       method: "POST",
@@ -173,6 +202,7 @@ export class HostLibrary {
     });
   }
 
+  /** Sube el audio de una sesion y solicita la construccion final del WNF. */
   async finalizePackageSession(sessionId, audioBlob, fileName) {
     return requestJson(`/api/package-sessions/${encodeURIComponent(sessionId)}/audio`, {
       method: "PUT",
@@ -184,29 +214,35 @@ export class HostLibrary {
     });
   }
 
+  /** Construye el WNF en el host y lo incorpora a la biblioteca. */
   async saveNote(descriptor, audioBlob) {
     const session = await this.createPackageSession(descriptor, "save");
     const completed = await this.finalizePackageSession(session.id, audioBlob, descriptor.audioName);
     return completed.summary;
   }
 
+  /** Construye un WNF exportable sin incorporarlo a la biblioteca. */
   async createDraftPackage(descriptor, audioBlob) {
     const session = await this.createPackageSession(descriptor, "export");
     return this.finalizePackageSession(session.id, audioBlob, descriptor.audioName);
   }
 
+  /** Describe la descarga directa del paquete; no requiere Object URL. */
   packageDownload(id) {
     return { url: `/api/library/${encodeURIComponent(id)}/file?download=1`, revoke: false };
   }
 
+  /** Describe la descarga directa del audio original. */
   audioDownload(id) {
     return { url: `/api/library/${encodeURIComponent(id)}/audio?download=1`, revoke: false };
   }
 
+  /** Consulta solo metadatos de la credencial, nunca su valor. */
   getOpenAISecretStatus() {
     return requestJson("/api/secrets/openai");
   }
 
+  /** Entrega la API key al almacen seguro y refresca disponibilidad. */
   saveOpenAIKey(apiKey) {
     return requestJson("/api/secrets/openai", {
       method: "PUT",
@@ -218,6 +254,7 @@ export class HostLibrary {
     });
   }
 
+  /** Elimina la clave persistida y refresca disponibilidad. */
   deleteOpenAIKey() {
     return requestJson("/api/secrets/openai", {
       method: "DELETE",
@@ -228,6 +265,7 @@ export class HostLibrary {
     });
   }
 
+  /** Solicita al host una comprobacion remota de la credencial vigente. */
   verifyOpenAIKey() {
     return requestJson("/api/secrets/openai/verify", {
       method: "POST",
@@ -235,6 +273,7 @@ export class HostLibrary {
     });
   }
 
+  /** Abre mediante el host el selector nativo de carpetas. */
   selectFolder(initialPath = "") {
     return requestJson("/api/dialog/select-folder", {
       method: "POST",
@@ -243,6 +282,10 @@ export class HostLibrary {
     });
   }
 
+  /**
+   * Crea un trabajo de transcripcion, sondea su progreso y enlaza AbortSignal
+   * con la cancelacion del proceso que corre en el host.
+   */
   async transcribe(audioBlob, { provider, model, language, fileName, onProgress, signal }) {
     if (signal?.aborted) throw new DOMException("La transcripción fue cancelada.", "AbortError");
     const created = await requestJson("/api/transcription-jobs", {
@@ -286,6 +329,7 @@ export class HostLibrary {
     }
   }
 
+  /** Crea y sigue un trabajo FFmpeg con el mismo contrato de cancelacion. */
   async convertAudio(audioBlob, { fileName, outputFormat, quality, onProgress, signal }) {
     if (signal?.aborted) throw new DOMException("La conversión fue cancelada.", "AbortError");
     const created = await requestJson("/api/audio-jobs", {
@@ -323,6 +367,7 @@ export class HostLibrary {
     }
   }
 
+  /** Abre una sesion temporal para recibir audios desde la red local. */
   startLanTransfer() {
     return requestJson("/api/lan-transfer/start", {
       method: "POST",
@@ -330,6 +375,7 @@ export class HostLibrary {
     });
   }
 
+  /** Cierra la sesion LAN y deja de aceptar nuevas cargas. */
   stopLanTransfer() {
     return requestJson("/api/lan-transfer", {
       method: "DELETE",
@@ -337,14 +383,17 @@ export class HostLibrary {
     });
   }
 
+  /** Consulta direccion, codigo de acceso y archivos recibidos. */
   getLanTransferStatus() {
     return requestJson("/api/lan-transfer");
   }
 
+  /** Lista la bandeja de entrada LAN. */
   listReceivedFiles() {
     return requestJson("/api/lan-transfer/files");
   }
 
+  /** Descarga un recibido y reconstruye su nombre desde Content-Disposition. */
   async getReceivedFile(id) {
     const response = await request(`/api/lan-transfer/files/${encodeURIComponent(id)}/file`);
     const disposition = response.headers.get("content-disposition") || "";
@@ -355,6 +404,7 @@ export class HostLibrary {
     };
   }
 
+  /** Elimina permanentemente un archivo de la bandeja de entrada. */
   deleteReceivedFile(id) {
     return requestJson(`/api/lan-transfer/files/${encodeURIComponent(id)}`, {
       method: "DELETE",
@@ -363,6 +413,10 @@ export class HostLibrary {
   }
 }
 
+/**
+ * Detecta el host con un timeout corto; si no esta disponible, devuelve la
+ * implementacion IndexedDB para conservar las funciones basicas de biblioteca.
+ */
 export async function createLibrary() {
   if (typeof indexedDB === "undefined") throw new Error("Este navegador no ofrece almacenamiento local.");
   let timeout;

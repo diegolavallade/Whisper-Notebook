@@ -1,3 +1,4 @@
+# La CI reproduce las tres validaciones locales documentadas en CONTRIBUTING.
 name: Verificacion
 
 on:
