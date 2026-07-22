@@ -1,3 +1,4 @@
+/** Utilidades puras o de navegador compartidas por la interfaz y el formato WNF. */
 const MIME_EXTENSIONS = new Map([
   ["audio/webm", "webm"],
   ["audio/ogg", "ogg"],
@@ -9,6 +10,7 @@ const MIME_EXTENSIONS = new Map([
   ["audio/flac", "flac"],
 ]);
 
+/** Crea un ID WNF aproximadamente ordenable por tiempo y con 48 bits aleatorios. */
 export function createNoteId() {
   const time = Date.now().toString(36).padStart(9, "0");
   const random = new Uint8Array(6);
@@ -17,6 +19,7 @@ export function createNoteId() {
   return `wn_${time}_${suffix}`;
 }
 
+/** Produce el titulo localizado que se asigna inicialmente a una captura. */
 export function defaultNoteTitle(date = new Date()) {
   const day = new Intl.DateTimeFormat("es-MX", {
     day: "numeric",
@@ -30,6 +33,7 @@ export function defaultNoteTitle(date = new Date()) {
   return `Nota del ${day}, ${time}`;
 }
 
+/** Convierte texto libre en un nombre de archivo corto y portable. */
 export function safeFileStem(value, fallback = "nota") {
   const normalized = String(value || "")
     .normalize("NFKD")
@@ -41,6 +45,7 @@ export function safeFileStem(value, fallback = "nota") {
   return normalized || fallback;
 }
 
+/** Deduce la extension de audio priorizando un MIME conocido sobre el nombre. */
 export function audioExtension(fileName = "", mimeType = "") {
   const cleanMime = String(mimeType).split(";")[0].toLowerCase();
   const fromMime = MIME_EXTENSIONS.get(cleanMime);
@@ -53,6 +58,7 @@ export function audioExtension(fileName = "", mimeType = "") {
   return "webm";
 }
 
+/** Formatea milisegundos como MM:SS o HH:MM:SS. */
 export function formatDuration(milliseconds = 0) {
   const totalSeconds = Math.max(0, Math.floor(Number(milliseconds || 0) / 1000));
   const hours = Math.floor(totalSeconds / 3600);
@@ -64,6 +70,7 @@ export function formatDuration(milliseconds = 0) {
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
+/** Presenta bytes con unidades binarias legibles para la interfaz. */
 export function formatBytes(bytes = 0) {
   const value = Number(bytes || 0);
   if (!Number.isFinite(value) || value <= 0) return "0 B";
@@ -73,6 +80,7 @@ export function formatBytes(bytes = 0) {
   return `${amount.toFixed(index === 0 || amount >= 10 ? 0 : 1)} ${units[index]}`;
 }
 
+/** Formatea una fecha valida con la configuracion regional es-MX. */
 export function formatDateTime(value) {
   const date = new Date(value);
   if (Number.isNaN(date.valueOf())) return "Fecha desconocida";
@@ -85,11 +93,13 @@ export function formatDateTime(value) {
   }).format(date);
 }
 
+/** Cuenta grupos de caracteres separados por espacios. */
 export function countWords(text) {
   const trimmed = String(text || "").trim();
   return trimmed ? trimmed.split(/\s+/u).length : 0;
 }
 
+/** Inicia la descarga de un Blob y revoca despues su Object URL temporal. */
 export function downloadBlob(blob, fileName) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
@@ -102,6 +112,7 @@ export function downloadBlob(blob, fileName) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
+/** Inicia una descarga desde una URL ya servida por el host. */
 export function downloadUrl(url, fileName = "") {
   const anchor = document.createElement("a");
   anchor.href = url;
@@ -112,6 +123,7 @@ export function downloadUrl(url, fileName = "") {
   anchor.remove();
 }
 
+/** Lee metadatos con un elemento audio temporal; devuelve 0 si no son legibles. */
 export function getAudioDuration(blob) {
   return new Promise((resolve) => {
     const audio = document.createElement("audio");
@@ -135,12 +147,14 @@ export function getAudioDuration(blob) {
   });
 }
 
+/** Rechaza rutas absolutas, retrocesos y separadores no validos dentro de ZIP. */
 export function isSafeArchivePath(path) {
   if (typeof path !== "string" || !path || path.includes("\\") || path.startsWith("/")) return false;
   const parts = path.split("/");
   return parts.every((part) => part && part !== "." && part !== "..");
 }
 
+/** Envuelve texto normalizado en un Blob descargable. */
 export function textBlob(text, type = "text/plain;charset=utf-8") {
   return new Blob([String(text || "")], { type });
 }

@@ -1,3 +1,5 @@
+"""Trabajos en segundo plano para convertir copias de audio mediante FFmpeg."""
+
 from __future__ import annotations
 
 import os
@@ -20,16 +22,21 @@ QUALITIES = {"small", "balanced", "high"}
 
 
 def _now() -> str:
+    """Genera una marca de tiempo UTC serializable."""
     return datetime.now(timezone.utc).isoformat()
 
 
 def _safe_stem(value: str) -> str:
+    """Construye una base segura a partir del nombre de entrada."""
     stem = re.sub(r"[^a-zA-Z0-9._-]+", "-", Path(value).stem).strip("._-")[:90]
     return stem or "audio"
 
 
 class AudioUtilityJobManager:
+    """Ejecuta una conversion a la vez y conserva salidas recientes para descarga."""
+
     def __init__(self, project_root: Path, jobs_dir: Path) -> None:
+        """Prepara el executor y el directorio que posee entradas y resultados."""
         self.project_root = project_root.resolve()
         self.jobs_dir = jobs_dir.resolve()
         self.jobs_dir.mkdir(parents=True, exist_ok=True)
@@ -38,6 +45,7 @@ class AudioUtilityJobManager:
         self._lock = threading.RLock()
 
     def submit(self, audio_path: Path, *, file_name: str, output_format: str, quality: str) -> dict[str, Any]:
+        """Valida opciones, registra el trabajo y transfiere la entrada al executor."""
         output_format = output_format.casefold()
         quality = quality.casefold()
         if output_format not in FORMATS:
@@ -71,6 +79,7 @@ class AudioUtilityJobManager:
         return self.snapshot(job_id)
 
     def _command(self, input_path: Path, output_path: Path, output_format: str, quality: str) -> list[str]:
+        """Compone argumentos FFmpeg sin shell para formato y calidad solicitados."""
         ffmpeg = find_ffmpeg(self.project_root)
         if not ffmpeg:
             raise TranscriptionError("Las utilidades de audio requieren FFmpeg.", "ffmpeg_required", 409)
@@ -95,6 +104,7 @@ class AudioUtilityJobManager:
         return command
 
     def _run(self, job_id: str) -> None:
+        """Sondea, convierte, atiende cancelacion y limpia siempre la entrada temporal."""
         with self._lock:
             job = self._jobs[job_id]
             job["status"] = "running"
@@ -162,6 +172,7 @@ class AudioUtilityJobManager:
             input_path.unlink(missing_ok=True)
 
     def snapshot(self, job_id: str) -> dict[str, Any]:
+        """Devuelve el estado publico sin rutas internas ni Event de cancelacion."""
         with self._lock:
             job = self._jobs.get(job_id)
             if not job:
@@ -173,6 +184,7 @@ class AudioUtilityJobManager:
             }
 
     def file(self, job_id: str) -> tuple[Path, str, str]:
+        """Resuelve archivo, nombre y MIME de una conversion completada."""
         with self._lock:
             job = self._jobs.get(job_id)
             if not job or job["status"] != "completed":
@@ -183,6 +195,7 @@ class AudioUtilityJobManager:
             return path, str(job["outputName"]), normalized_audio_mime(str(job["outputName"]))
 
     def cancel(self, job_id: str) -> dict[str, Any]:
+        """Marca el trabajo para terminar FFmpeg de forma cooperativa."""
         with self._lock:
             job = self._jobs.get(job_id)
             if not job:
@@ -194,6 +207,7 @@ class AudioUtilityJobManager:
             return self.snapshot(job_id)
 
     def _prune_locked(self) -> None:
+        """Limita a 20 los resultados terminales y borra sus archivos antiguos."""
         finished = [
             job for job in self._jobs.values()
             if job["status"] in {"completed", "failed", "cancelled"}
@@ -206,6 +220,7 @@ class AudioUtilityJobManager:
             self._jobs.pop(str(job["id"]), None)
 
     def close(self) -> None:
+        """Solicita cancelar trabajos activos y detiene el executor sin esperar."""
         with self._lock:
             for job in self._jobs.values():
                 if job["status"] in {"queued", "running"}:

@@ -1,3 +1,5 @@
+"""Motores faster-whisper y OpenAI con progreso, cancelacion y audio largo."""
+
 from __future__ import annotations
 
 import hashlib
@@ -38,6 +40,8 @@ ProgressCallback = Callable[[str, float, str], None]
 
 
 class TranscriptionError(Exception):
+    """Fallo esperado de proveedor con codigo estable y estado HTTP sugerido."""
+
     def __init__(self, message: str, code: str = "transcription_failed", status: int = 422) -> None:
         super().__init__(message)
         self.code = code
@@ -45,20 +49,24 @@ class TranscriptionError(Exception):
 
 
 def _report(callback: ProgressCallback | None, stage: str, progress: float, message: str) -> None:
+    """Emite una etapa limitando siempre el progreso al intervalo 0..1."""
     if callback:
         callback(stage, min(1.0, max(0.0, progress)), message)
 
 
 def _ensure_not_cancelled(cancel_event: Event | None) -> None:
+    """Convierte una solicitud cooperativa de cancelacion en error de dominio."""
     if cancel_event and cancel_event.is_set():
         raise TranscriptionError("La transcripcion fue cancelada.", "transcription_cancelled", 409)
 
 
 def _normalized_word(value: str) -> str:
+    """Normaliza una palabra para comparar solapamientos y repeticiones."""
     return re.sub(r"[^\w]+", "", value, flags=re.UNICODE).casefold()
 
 
 def _canonical_model_name(value: str) -> str:
+    """Elimina prefijos conocidos para comparar modelos con nombres equivalentes."""
     name = value.strip().casefold()
     for prefix in ("faster-whisper-", "whisper-"):
         if name.startswith(prefix):
@@ -68,6 +76,7 @@ def _canonical_model_name(value: str) -> str:
 
 
 def _merge_transcript(existing: str, incoming: str) -> str:
+    """Une partes eliminando hasta 50 palabras repetidas por el solapamiento."""
     left = existing.strip()
     right = incoming.strip()
     if not left:
@@ -86,6 +95,7 @@ def _merge_transcript(existing: str, incoming: str) -> str:
 
 
 def _has_pathological_repetition(value: str) -> bool:
+    """Detecta bucles anormalmente repetitivos antes de aceptar texto remoto."""
     words = [_normalized_word(word) for word in value.split()]
     words = [word for word in words if word]
     if len(words) < 18:
@@ -112,7 +122,10 @@ def _has_pathological_repetition(value: str) -> bool:
 
 
 class TranscriberRegistry:
+    """Descubre recursos y ejecuta los adaptadores local y remoto normalizados."""
+
     def __init__(self, project_root: Path, api_key_getter: Callable[[], str | None] | None = None) -> None:
+        """Configura rutas predeterminadas y una fuente inyectable de API keys."""
         self.project_root = project_root.resolve()
         self.default_models_dir = self.project_root / "models" / "faster-whisper"
         self.default_models_dir.mkdir(parents=True, exist_ok=True)
@@ -120,6 +133,7 @@ class TranscriberRegistry:
         self._api_key_getter = api_key_getter
 
     def configure_model_paths(self, paths: list[str] | None) -> None:
+        """Resuelve rutas ordenadas, descarta duplicados y conserva la prioridad."""
         requested = paths or []
         roots: list[Path] = []
         seen: set[str] = set()
@@ -135,13 +149,16 @@ class TranscriberRegistry:
 
     @property
     def model_roots(self) -> tuple[Path, ...]:
+        """Expone las carpetas resueltas como una secuencia inmutable."""
         return tuple(self._model_roots)
 
     @staticmethod
     def _looks_like_model(path: Path) -> bool:
+        """Reconoce el conjunto minimo de archivos de un modelo CTranslate2."""
         return path.is_dir() and (path / "config.json").is_file() and (path / "model.bin").is_file()
 
     def _model_directories(self) -> list[tuple[Path, Path]]:
+        """Enumera modelos validos por prioridad sin repetir ruta ni nombre canonico."""
         found: list[tuple[Path, Path]] = []
         seen: set[str] = set()
         for root in self._model_roots:
@@ -171,6 +188,7 @@ class TranscriberRegistry:
         return found
 
     def list_local_models(self) -> list[dict[str, str]]:
+        """Publica modelos locales con IDs estables derivados de su ruta normalizada."""
         models: list[dict[str, str]] = []
         seen_names: set[str] = set()
         for root, path in self._model_directories():
@@ -191,6 +209,7 @@ class TranscriberRegistry:
         return models
 
     def model_path_status(self) -> list[dict[str, Any]]:
+        """Resume existencia y cantidad de modelos por carpeta configurada."""
         models = self.list_local_models()
         return [
             {
@@ -202,6 +221,7 @@ class TranscriberRegistry:
         ]
 
     def find_whisper_cli(self) -> str | None:
+        """Busca whisper-ctranslate2 en configuracion, entornos Python y PATH."""
         executable = "whisper-ctranslate2.exe" if os.name == "nt" else "whisper-ctranslate2"
         candidates: list[Path | str] = []
         configured = os.environ.get("WNOTEBOOK_WHISPER_CLI")
@@ -239,6 +259,7 @@ class TranscriberRegistry:
         return None
 
     def find_ffmpeg(self) -> str | None:
+        """Busca FFmpeg para preparar audio remoto y formatos locales."""
         configured = os.environ.get("WNOTEBOOK_FFMPEG")
         candidates = [
             Path(configured).expanduser() if configured else None,
@@ -251,6 +272,7 @@ class TranscriberRegistry:
         return None
 
     def find_ffprobe(self) -> str | None:
+        """Busca ffprobe junto a FFmpeg o en PATH para medir duraciones."""
         ffmpeg = self.find_ffmpeg()
         if ffmpeg:
             sibling = Path(ffmpeg).with_name("ffprobe.exe" if os.name == "nt" else "ffprobe")
@@ -260,11 +282,13 @@ class TranscriberRegistry:
         return str(Path(resolved).resolve()) if resolved else None
 
     def _api_key(self) -> str | None:
+        """Obtiene una credencial inyectada o, por compatibilidad, del entorno."""
         if self._api_key_getter:
             return self._api_key_getter()
         return os.environ.get("OPENAI_API_KEY", "").strip() or None
 
     def status(self) -> dict[str, Any]:
+        """Resume ejecutables, modelos, rutas y servicios disponibles."""
         models = self.list_local_models()
         cli = self.find_whisper_cli()
         return {
@@ -288,6 +312,7 @@ class TranscriberRegistry:
         progress: ProgressCallback | None = None,
         cancel_event: Event | None = None,
     ) -> dict[str, Any]:
+        """Valida proveedor y dirige la solicitud al adaptador correspondiente."""
         _ensure_not_cancelled(cancel_event)
         if provider in {"local", "faster-whisper"}:
             return self._transcribe_local(audio_path, model, language, device, compute_type, progress, cancel_event)
@@ -296,6 +321,7 @@ class TranscriberRegistry:
         raise TranscriptionError("Selecciona Whisper local u OpenAI para transcribir.", "provider_required", 409)
 
     def _resolve_model_dir(self, model: str) -> Path:
+        """Resuelve un modelo descubierto sin aceptar rutas arbitrarias del cliente."""
         models = self.list_local_models()
         by_identifier = next((entry for entry in models if entry["id"] == model), None)
         if by_identifier:
@@ -322,6 +348,7 @@ class TranscriberRegistry:
         timeout_seconds: float,
         environment: dict[str, str] | None = None,
     ) -> tuple[int, str, str]:
+        """Ejecuta sin shell, vigila cancelacion/timeout y captura salida UTF-8."""
         creation_flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
         started = time.monotonic()
         try:
@@ -365,6 +392,7 @@ class TranscriberRegistry:
         *,
         retried_on_cpu: bool = False,
     ) -> dict[str, Any]:
+        """Ejecuta faster-whisper y reintenta en CPU int8 ante fallos CUDA conocidos."""
         cli = self.find_whisper_cli()
         if not cli:
             raise TranscriptionError(
@@ -447,6 +475,7 @@ class TranscriberRegistry:
             raise TranscriptionError(f"Whisper local no produjo una transcripcion. {diagnostic}", "local_cli_failed")
 
     def _probe_duration(self, audio_path: Path, cancel_event: Event | None) -> float:
+        """Mide segundos con ffprobe y devuelve cero cuando no puede determinarlos."""
         ffprobe = self.find_ffprobe()
         if not ffprobe:
             return 0.0
@@ -479,6 +508,7 @@ class TranscriberRegistry:
         cancel_event: Event | None,
         max_part_seconds: float = REMOTE_PART_SECONDS,
     ) -> list[tuple[Path, float, float]]:
+        """Convierte y fragmenta una copia para respetar limites de bytes y duracion."""
         suffix = audio_path.suffix.casefold()
         duration = self._probe_duration(audio_path, cancel_event)
         if (
@@ -583,6 +613,7 @@ class TranscriberRegistry:
         prompt: str,
         api_key: str,
     ) -> dict[str, Any]:
+        """Envia una parte multipart y traduce respuestas HTTP a errores de dominio."""
         boundary = f"----WhisperNotebook{uuid.uuid4().hex}"
         response_format = "verbose_json" if model == "whisper-1" else "diarized_json" if model == "gpt-4o-transcribe-diarize" else "json"
         fields: list[tuple[str, str]] = [("model", model), ("response_format", response_format)]
@@ -651,6 +682,7 @@ class TranscriberRegistry:
         progress: ProgressCallback | None,
         cancel_event: Event | None,
     ) -> dict[str, Any]:
+        """Transcribe partes, reintenta repeticiones sin contexto y recompone bordes."""
         api_key = self._api_key()
         if not api_key:
             raise TranscriptionError("Configura una API key de OpenAI en Ajustes.", "openai_key_missing", 409)
@@ -748,6 +780,7 @@ class TranscriberRegistry:
         }
 
     def verify_openai_key(self) -> dict[str, Any]:
+        """Consulta un endpoint ligero de OpenAI para validar la credencial vigente."""
         api_key = self._api_key()
         if not api_key:
             raise TranscriptionError("Configura una API key antes de comprobarla.", "openai_key_missing", 409)

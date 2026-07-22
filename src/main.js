@@ -1,3 +1,10 @@
+/**
+ * Controlador principal de la interfaz de Whisper Notebook.
+ *
+ * Este modulo mantiene el estado efimero de la SPA, conecta los controles de
+ * index.html y coordina grabacion, transcripcion, biblioteca, utilidades y
+ * ajustes. La persistencia concreta se delega a HostLibrary o BrowserLibrary.
+ */
 import {
   ArrowDown,
   ArrowUp,
@@ -381,6 +388,7 @@ function setButtonBusy(button, busy, busyText = "Procesando...") {
   if (label) label.textContent = busy ? busyText : button.dataset.label;
 }
 
+/** Recupera como maximo los 100 avisos persistidos por esta instalacion. */
 function loadNotificationHistory() {
   try {
     const stored = JSON.parse(localStorage.getItem(NOTIFICATION_STORAGE_KEY) || "[]");
@@ -391,6 +399,7 @@ function loadNotificationHistory() {
   renderNotificationHistory();
 }
 
+/** Persiste el historial en localStorage sin interrumpir la app si esta bloqueado. */
 function saveNotificationHistory() {
   try {
     localStorage.setItem(NOTIFICATION_STORAGE_KEY, JSON.stringify(state.notifications.slice(0, 100)));
@@ -399,6 +408,7 @@ function saveNotificationHistory() {
   }
 }
 
+/** Registra un aviso y actualiza el contador de no leidos. */
 function recordNotification(message, type) {
   if (state.config?.notificationHistoryEnabled === false) return;
   state.notifications.unshift({
@@ -413,6 +423,7 @@ function recordNotification(message, type) {
   renderNotificationHistory();
 }
 
+/** Reconstruye el panel de notificaciones a partir de state.notifications. */
 function renderNotificationHistory() {
   if (!ui.notificationList) return;
   ui.notificationList.replaceChildren();
@@ -440,6 +451,7 @@ function renderNotificationHistory() {
   refreshIcons();
 }
 
+/** Abre o cierra el panel de avisos y marca sus entradas como leidas al abrir. */
 function toggleNotificationPanel(forceOpen = null) {
   const open = forceOpen ?? ui.notificationPanel.classList.contains("is-hidden");
   setHidden(ui.notificationPanel, !open);
@@ -544,11 +556,13 @@ function providerReady(provider) {
   return engine ? Boolean(engine.available) : Boolean(state.library.status.providers?.[provider]);
 }
 
+/** Obtiene del catalogo del host el descriptor del proveedor solicitado. */
 function providerEngine(provider) {
   const normalized = provider === "local" ? "faster-whisper" : provider;
   return state.library?.status.providers?.engines?.find((entry) => entry.id === normalized) || null;
 }
 
+/** Lee de la configuracion el modelo preferido para cada tipo de proveedor. */
 function preferredModelForProvider(provider) {
   if (provider === "openai") return state.config?.openaiModel;
   if (provider === "whisper-cpp") return state.config?.whisperCppModel;
@@ -574,6 +588,7 @@ function configureCaptureModels(preferred) {
   updateCaptureActions();
 }
 
+/** Explica las implicaciones del modelo elegido: local, remoto o diarizado. */
 function updateCaptureModelHint() {
   const provider = ui.captureProvider.value;
   const model = providerEngine(provider)?.models?.find((entry) => entry.id === ui.captureModel.value);
@@ -950,6 +965,7 @@ async function transcribeCapture() {
   }
 }
 
+/** Traduce el estado tecnico de un trabajo a progreso y mensajes visibles. */
 function renderTranscriptionProgress(job) {
   setHidden(ui.transcriptionProgress, false);
   ui.transcriptionProgressLabel.textContent = job.message || "Procesando audio";
@@ -970,6 +986,7 @@ function renderTranscriptionProgress(job) {
   ui.transcriptionProgressDetail.textContent = stageLabels[job.stage] || "Trabajo en curso";
 }
 
+/** Propaga la cancelacion al polling y, mediante HostLibrary, al trabajo del host. */
 function cancelTranscription() {
   state.transcriptionController?.abort();
   ui.transcriptionProgressLabel.textContent = "Cancelando transcripción";
@@ -1001,6 +1018,7 @@ function buildDraftDescriptor() {
   };
 }
 
+/** Empaqueta el descriptor y audio actuales en memoria para el modo navegador. */
 async function buildDraftPackage() {
   const descriptor = buildDraftDescriptor();
   return createWnfPackage({
@@ -1098,6 +1116,7 @@ function noteMatchesSearch(note, query) {
   return haystack.includes(query);
 }
 
+/** Cambia entre lista y cuadricula y opcionalmente guarda la preferencia. */
 function setLibraryView(view, { persist = true } = {}) {
   state.libraryView = view === "grid" ? "grid" : "list";
   ui.noteList.classList.toggle("is-grid-view", state.libraryView === "grid");
@@ -1117,6 +1136,7 @@ function setLibraryView(view, { persist = true } = {}) {
   }
 }
 
+/** Renderiza ubicaciones, carpetas, conteos y acciones laterales de biblioteca. */
 function renderFolderList() {
   ui.folderList.replaceChildren();
   const inTrash = state.libraryScope === "trash";
@@ -1419,6 +1439,7 @@ async function deleteSelectedNote() {
   }
 }
 
+/** Devuelve una nota de la papelera a la biblioteca y vuelve a seleccionarla. */
 async function restoreSelectedNote() {
   if (!state.selectedId || typeof state.library.restoreNote !== "function") return;
   const restoredId = state.selectedId;
@@ -1431,6 +1452,7 @@ async function restoreSelectedNote() {
   showToast("Nota restaurada.", "success");
 }
 
+/** Prepara el dialogo compartido para crear o renombrar una carpeta. */
 function openFolderDialog(mode, folder = null) {
   state.folderDialogMode = mode;
   state.folderDialogId = folder?.id || null;
@@ -1441,6 +1463,7 @@ function openFolderDialog(mode, folder = null) {
   window.setTimeout(() => ui.folderNameInput.focus(), 0);
 }
 
+/** Ejecuta la operacion elegida al cerrar afirmativamente el dialogo de carpeta. */
 async function commitFolderDialog() {
   if (ui.folderDialog.returnValue !== "confirm") return;
   const name = ui.folderNameInput.value;
@@ -1455,6 +1478,7 @@ async function commitFolderDialog() {
   await refreshLibrary();
 }
 
+/** Elimina una carpeta conservando sus notas en la ubicacion sin carpeta. */
 async function removeFolder(folder) {
   const confirmed = await askConfirmation(
     "Eliminar carpeta",
@@ -1534,6 +1558,7 @@ async function importWnf(file) {
   }
 }
 
+/** Selecciona el audio que se enviara al trabajo de conversion. */
 function handleUtilityFile(file) {
   state.utilityFile = file || null;
   ui.utilityFileName.textContent = file?.name || "Seleccionar audio";
@@ -1544,6 +1569,7 @@ function handleUtilityFile(file) {
   setHidden(ui.utilityDownload, true);
 }
 
+/** Refleja en la UI la etapa actual del trabajo FFmpeg. */
 function renderUtilityProgress(job) {
   setHidden(ui.utilityProgress, false);
   ui.utilityProgressLabel.textContent = job.message || "Procesando audio";
@@ -1558,6 +1584,7 @@ function renderUtilityProgress(job) {
   ui.utilityProgressDetail.textContent = labels[job.stage] || "Trabajo en curso";
 }
 
+/** Crea y sigue un trabajo de conversion hasta ofrecer su descarga. */
 async function convertUtilityAudio() {
   if (!state.utilityFile || typeof state.library.convertAudio !== "function") return;
   state.utilityController = new AbortController();
@@ -1587,15 +1614,18 @@ async function convertUtilityAudio() {
   }
 }
 
+/** Cancela el trabajo de conversion activo mediante su AbortController. */
 function cancelUtilityAudio() {
   state.utilityController?.abort();
   ui.utilityProgressLabel.textContent = "Cancelando conversión";
 }
 
+/** Construye la URL autenticada por sesion para previsualizar un audio recibido. */
 function receivedFileUrl(file) {
   return `/api/lan-transfer/files/${encodeURIComponent(file.id)}/file`;
 }
 
+/** Renderiza la bandeja LAN solo cuando cambia su firma de contenido. */
 function renderReceivedFiles(files = []) {
   const signature = files.map((file) => `${file.id}:${file.bytes}:${file.receivedAt}`).join("|");
   if (signature === state.receivedSignature) return;
@@ -1641,6 +1671,7 @@ function renderReceivedFiles(files = []) {
   refreshIcons();
 }
 
+/** Genera localmente el QR de la direccion temporal y evita renders obsoletos. */
 function renderLanQr(value) {
   if (state.lanQrValue === value) return;
   state.lanQrValue = value;
@@ -1658,6 +1689,7 @@ function renderLanQr(value) {
   }).catch((error) => console.error("No se pudo generar el QR local.", error));
 }
 
+/** Sincroniza controles, direccion, QR y bandeja con el estado del receptor LAN. */
 function renderLanStatus(status) {
   state.lanStatus = status || { active: false, files: [] };
   const active = Boolean(state.lanStatus.active);
@@ -1674,6 +1706,7 @@ function renderLanStatus(status) {
   renderReceivedFiles(state.lanStatus.files || []);
 }
 
+/** Consulta el receptor LAN y mantiene polling solo mientras su pantalla es visible. */
 async function refreshLanStatus() {
   window.clearTimeout(state.lanRefreshTimer);
   if (state.library?.mode !== "host" || typeof state.library.getLanTransferStatus !== "function") {
@@ -1689,6 +1722,7 @@ async function refreshLanStatus() {
   }
 }
 
+/** Abre el receptor temporal de red local y programa su primera actualizacion. */
 async function startLanTransfer() {
   setButtonBusy(ui.startLanButton, true, "Abriendo...");
   try {
@@ -1700,12 +1734,14 @@ async function startLanTransfer() {
   }
 }
 
+/** Cierra el receptor LAN y detiene el polling asociado. */
 async function stopLanTransfer() {
   window.clearTimeout(state.lanRefreshTimer);
   renderLanStatus(await state.library.stopLanTransfer());
   showToast("Recepción en red local cerrada.", "info");
 }
 
+/** Copia la direccion LAN con respaldo para navegadores sin Clipboard API. */
 async function copyLanAddress() {
   if (!ui.lanAddress.value) return;
   try {
@@ -1717,6 +1753,7 @@ async function copyLanAddress() {
   showToast("Dirección copiada.", "success", 2200);
 }
 
+/** Presenta las acciones disponibles para un archivo recibido. */
 function openReceivedUseDialog(file) {
   state.receivedUseFile = file;
   ui.receivedUseName.textContent = `${file.name} · ${formatBytes(file.bytes)}`;
@@ -1725,6 +1762,7 @@ function openReceivedUseDialog(file) {
   ui.receivedUseDialog.showModal();
 }
 
+/** Interpreta la accion del dialogo y libera su reproductor temporal. */
 async function commitReceivedUse() {
   const action = ui.receivedUseDialog.returnValue;
   const file = state.receivedUseFile;
@@ -1736,6 +1774,7 @@ async function commitReceivedUse() {
   await useReceivedFile(file, action);
 }
 
+/** Convierte un recibido en File y lo envia a Capturar o a Conversion. */
 async function useReceivedFile(file, action) {
   const received = await state.library.getReceivedFile(file.id);
   const audioFile = new File([received.blob], received.fileName, {
@@ -1755,6 +1794,7 @@ async function useReceivedFile(file, action) {
   showToast("Audio recibido cargado para transcripción.", "success");
 }
 
+/** Confirma y elimina de forma permanente un archivo de la bandeja LAN. */
 async function deleteReceivedFile(file) {
   const confirmed = await askConfirmation("Eliminar recibido", `Se eliminará “${file.name}” de la bandeja de entrada.`);
   if (!confirmed) return;
@@ -1808,10 +1848,12 @@ function applySettingsToUi() {
   configureCaptureModels(preferredModelForProvider(config.provider));
 }
 
+/** Normaliza una ruta solo para comparaciones visuales y deteccion de duplicados. */
 function normalizePath(value) {
   return String(value || "").trim().replace(/[\\/]+$/, "").toLocaleLowerCase();
 }
 
+/** Renderiza la lista ordenada de carpetas de modelos y sus controles. */
 function renderModelPaths() {
   ui.modelPathList.replaceChildren();
   if (!state.modelPaths.length) {
@@ -1855,6 +1897,7 @@ function renderModelPaths() {
   refreshIcons();
 }
 
+/** Agrega una carpeta de modelos cuando aun no existe en la lista. */
 function addModelPath(value) {
   const path = String(value || "").trim();
   if (!path) return;
@@ -1867,6 +1910,7 @@ function addModelPath(value) {
   renderModelPaths();
 }
 
+/** Atiende subir, bajar o quitar rutas mediante delegacion de eventos. */
 function changeModelPathOrder(event) {
   const button = event.target.closest("[data-path-action]");
   if (!button) return;
@@ -1882,18 +1926,21 @@ function changeModelPathOrder(event) {
   renderModelPaths();
 }
 
+/** Solicita al host una carpeta y la incorpora a las rutas de modelos. */
 async function browseModelPath() {
   if (state.library.mode !== "host") return;
   const selected = await state.library.selectFolder(ui.modelPathInput.value || state.modelPaths.at(-1) || "");
   if (selected.path) addModelPath(selected.path);
 }
 
+/** Solicita al host una nueva ubicacion para la biblioteca WNF. */
 async function browseLibraryPath() {
   if (state.library.mode !== "host") return;
   const selected = await state.library.selectFolder(ui.libraryPathInput.value);
   if (selected.path) ui.libraryPathInput.value = selected.path;
 }
 
+/** Muestra si la credencial existe sin recibir ni exponer su valor. */
 function applyOpenAISecretStatus(status = {}) {
   const configured = Boolean(status.configured);
   const sourceLabel = status.source === "environment"
@@ -1909,6 +1956,7 @@ function applyOpenAISecretStatus(status = {}) {
   ui.deleteOpenAIKeyButton.disabled = state.library.mode !== "host" || !configured || status.source === "environment";
 }
 
+/** Envia una nueva API key al almacen seguro del host y limpia el campo. */
 async function saveOpenAIKey() {
   const apiKey = ui.openAIKey.value.trim();
   if (!apiKey) {
@@ -1930,6 +1978,7 @@ async function saveOpenAIKey() {
   }
 }
 
+/** Elimina la credencial persistida despues de una confirmacion explicita. */
 async function deleteOpenAIKey() {
   const confirmed = await askConfirmation("Eliminar API key", "La credencial guardada dejará de estar disponible.", "Eliminar");
   if (!confirmed) return;
@@ -1944,6 +1993,7 @@ async function deleteOpenAIKey() {
   }
 }
 
+/** Comprueba la credencial mediante el host sin mostrarla en el navegador. */
 async function verifyOpenAIKey() {
   ui.verifyOpenAIKeyButton.disabled = true;
   try {

@@ -2,6 +2,10 @@
 
 Estado: implementado por Whisper Notebook `0.3.0-beta.3`.
 
+Implementaciones de referencia: `src/core/wnf.js` para el modo navegador y
+`runtime/wnf_library.py` junto con `runtime/package_sessions.py` para el host.
+El contexto general está en [`ARCHITECTURE.md`](ARCHITECTURE.md).
+
 ## Identidad
 
 - Extensión: `.wnf`

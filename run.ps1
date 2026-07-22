@@ -1,3 +1,17 @@
+<#
+.SYNOPSIS
+Inicia el host local de Whisper Notebook.
+
+.DESCRIPTION
+Compila el frontend cuando dist no existe o se solicita expresamente y despues
+ejecuta runtime/server.py desde la raiz del proyecto.
+
+.PARAMETER Rebuild
+Fuerza una nueva compilacion de la interfaz antes de iniciar.
+
+.PARAMETER NoOpen
+Evita que el host abra automaticamente el navegador.
+#>
 param(
     [switch]$Rebuild,
     [switch]$NoOpen

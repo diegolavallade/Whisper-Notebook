@@ -1,3 +1,5 @@
+"""Pruebas unitarias del formato, limites y persistencia de la biblioteca WNF."""
+
 from __future__ import annotations
 
 import io

@@ -1,5 +1,6 @@
 import { defineConfig } from "@playwright/test";
 
+// global-setup levanta una instancia aislada del host antes de ambos proyectos.
 export default defineConfig({
   testDir: "./tests/e2e",
   globalSetup: "./tests/e2e/global-setup.js",
@@ -11,6 +12,7 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   projects: [
+    // Las dos vistas comparten pruebas para detectar regresiones de layout y flujo.
     { name: "desktop", use: { browserName: "chromium", channel: "msedge", viewport: { width: 1440, height: 920 } } },
     { name: "mobile", use: { browserName: "chromium", channel: "msedge", viewport: { width: 390, height: 844 }, isMobile: true } },
   ],

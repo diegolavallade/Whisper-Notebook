@@ -1,3 +1,4 @@
+/** Flujos completos de captura, biblioteca, configuracion y utilidades. */
 import { expect, test } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -5,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 
 function wavBuffer() {
+  // Audio PCM minimo y determinista que los navegadores reconocen sin fixtures.
   const sampleRate = 8000;
   const samples = 8000;
   const buffer = Buffer.alloc(44 + samples * 2);
@@ -27,6 +29,7 @@ function wavBuffer() {
 }
 
 async function waitForApp(page) {
+  // inert se retira unicamente cuando biblioteca y configuracion ya se cargaron.
   await expect(page.locator("#storageModeLabel")).not.toHaveText("Conectando...");
   await expect(page.locator(".app-shell")).toHaveAttribute("aria-busy", "false");
 }

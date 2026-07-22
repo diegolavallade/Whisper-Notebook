@@ -1,3 +1,7 @@
+/**
+ * Señales sonoras sintetizadas para confirmar acciones sin cargar archivos.
+ * Cada cue es una secuencia de tonos con frecuencia, duracion y desfase.
+ */
 const CUES = Object.freeze({
   recordStart: [
     { frequency: 520, duration: 0.07, offset: 0 },
@@ -20,6 +24,7 @@ const CUES = Object.freeze({
   ],
 });
 
+/** Gestiona un unico AudioContext reutilizable y el volumen de los avisos. */
 export class SoundFeedback {
   constructor() {
     this.enabled = true;
@@ -27,11 +32,13 @@ export class SoundFeedback {
     this.context = null;
   }
 
+  /** Aplica preferencias sin permitir valores de volumen fuera de 0..1. */
   configure({ enabled, volume } = {}) {
     if (typeof enabled === "boolean") this.enabled = enabled;
     if (Number.isFinite(Number(volume))) this.volume = Math.min(1, Math.max(0, Number(volume)));
   }
 
+  /** Crea o reanuda AudioContext despues de una interaccion del usuario. */
   async unlock() {
     if (!this.enabled) return;
     const AudioContext = window.AudioContext || window.webkitAudioContext;
@@ -40,6 +47,7 @@ export class SoundFeedback {
     if (this.context.state === "suspended") await this.context.resume().catch(() => undefined);
   }
 
+  /** Sintetiza en paralelo los tonos definidos para el cue solicitado. */
   async play(name) {
     if (!this.enabled || this.volume <= 0 || !CUES[name]) return;
     await this.unlock();

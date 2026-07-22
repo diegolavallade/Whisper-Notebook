@@ -2,6 +2,11 @@
 
 Estado: contrato implementado por Whisper Notebook `0.3.0-beta.3`.
 
+El catálogo vive en `runtime/provider_registry.py`, los adaptadores activos en
+`runtime/transcribers_v2.py` y su ejecución asíncrona en
+`runtime/transcription_jobs.py`. Consulta [`ARCHITECTURE.md`](ARCHITECTURE.md)
+para ver el flujo completo desde la interfaz.
+
 Whisper Notebook separa la interfaz, la cola de trabajos y los motores de transcripción. La UI consulta un catálogo y no contiene lógica específica para invocar proveedores.
 
 ## Catálogo

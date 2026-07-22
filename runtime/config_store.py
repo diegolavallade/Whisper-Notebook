@@ -1,3 +1,5 @@
+"""Persistencia, valores predeterminados y validacion de ajustes del host."""
+
 from __future__ import annotations
 
 import json
@@ -40,13 +42,17 @@ VALID_OPENAI_MODELS = {
 
 
 class ConfigStore:
+    """Guarda settings.json de forma atomica y devuelve siempre datos saneados."""
+
     def __init__(self, data_root: Path) -> None:
+        """Ubica el archivo de configuracion bajo el directorio de datos."""
         self.directory = data_root / "config"
         self.path = self.directory / "settings.json"
         self.directory.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
 
     def load(self) -> dict[str, Any]:
+        """Carga ajustes o recupera los predeterminados si el archivo no es valido."""
         with self._lock:
             if not self.path.exists():
                 return dict(DEFAULT_CONFIG)
@@ -57,6 +63,7 @@ class ConfigStore:
             return self._sanitize({**DEFAULT_CONFIG, **value})
 
     def save(self, value: dict[str, Any]) -> dict[str, Any]:
+        """Mezcla, valida y reemplaza settings.json mediante un temporal sincronizado."""
         with self._lock:
             config = self._sanitize({**self.load(), **value})
             fd, temporary_name = tempfile.mkstemp(prefix="settings-", suffix=".tmp", dir=self.directory)
@@ -73,6 +80,7 @@ class ConfigStore:
 
     @staticmethod
     def _sanitize(value: dict[str, Any]) -> dict[str, Any]:
+        """Aplica listas permitidas, limites y compatibilidad con claves antiguas."""
         provider = str(value.get("provider", DEFAULT_CONFIG["provider"]))
         if provider == "local":
             provider = "faster-whisper"
@@ -115,6 +123,7 @@ class ConfigStore:
 
     @staticmethod
     def _sanitize_path(value: Any) -> str:
+        """Acepta una ruta como texto sin resolverla ni permitir bytes nulos."""
         path = str(value or "").strip()
         if not path or len(path) > 2048 or "\x00" in path:
             return ""
@@ -122,6 +131,7 @@ class ConfigStore:
 
     @staticmethod
     def _sanitize_paths(value: Any) -> list[str]:
+        """Normaliza una lista ordenada de hasta 16 rutas sin duplicados."""
         if not isinstance(value, list):
             return []
         paths: list[str] = []

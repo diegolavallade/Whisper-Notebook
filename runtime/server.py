@@ -1,3 +1,5 @@
+"""Host HTTP local que sirve la SPA y expone la API privada de Whisper Notebook."""
+
 from __future__ import annotations
 
 import argparse
@@ -43,7 +45,10 @@ LAN_FILE_ROUTE = re.compile(r"^/api/lan-transfer/files/(?P<id>[a-f0-9]{32})(?:/(
 
 
 class AppContext:
+    """Agrupa servicios de larga vida y configuracion compartida por los handlers."""
+
     def __init__(self, project_root: Path, static_dir: Path, data_root: Path | None = None) -> None:
+        """Inicializa biblioteca, proveedores, colas, secretos y receptor LAN."""
         self.project_root = project_root.resolve()
         self.static_dir = static_dir.resolve()
         self.data_root = (data_root or self.project_root / "data").resolve()
@@ -71,6 +76,7 @@ class AppContext:
         self._lock = threading.RLock()
 
     def _library_path(self, config: dict[str, Any]) -> Path:
+        """Resuelve la biblioteca configurada respecto al directorio de datos."""
         configured = str(config.get("libraryPath") or "").strip()
         if not configured:
             return self.data_root / "library"
@@ -79,12 +85,14 @@ class AppContext:
 
     @staticmethod
     def _validate_writable_directory(path: Path) -> None:
+        """Comprueba escritura real creando y eliminando un archivo temporal."""
         path.mkdir(parents=True, exist_ok=True)
         fd, temporary_name = tempfile.mkstemp(prefix=".wn-write-test-", dir=path)
         os.close(fd)
         Path(temporary_name).unlink(missing_ok=True)
 
     def save_config(self, value: dict[str, Any]) -> dict[str, Any]:
+        """Aplica ajustes, migra o cambia biblioteca y reconfigura modelos."""
         with self._lock:
             current = self.config.load()
             desired = ConfigStore._sanitize({**current, **value})
@@ -103,6 +111,7 @@ class AppContext:
             return saved
 
     def select_folder(self, initial_path: str = "") -> str:
+        """Abre un dialogo nativo temporal y devuelve una carpeta existente."""
         try:
             import tkinter as tk
             from tkinter import filedialog
@@ -118,6 +127,7 @@ class AppContext:
             root.destroy()
 
     def status(self) -> dict[str, Any]:
+        """Publica capacidades y rutas no secretas junto al token de esta sesion."""
         return {
             "app": "whisper-notebook",
             "version": __version__,
@@ -134,22 +144,30 @@ class AppContext:
 
 
 def make_handler(app: AppContext) -> type[SimpleHTTPRequestHandler]:
+    """Crea la clase HTTP enlazada al contexto sin depender de variables globales."""
+
     class WhisperNotebookHandler(SimpleHTTPRequestHandler):
+        """Sirve archivos estaticos y traduce endpoints API a servicios de dominio."""
+
         server_version = f"WhisperNotebook/{__version__}"
 
         def __init__(self, *args: Any, **kwargs: Any) -> None:
+            """Fija como raiz publica la compilacion frontend seleccionada."""
             super().__init__(*args, directory=str(app.static_dir), **kwargs)
 
         def log_message(self, format_string: str, *args: Any) -> None:
+            """Etiqueta el log HTTP para distinguirlo de procesos de transcripcion."""
             sys.stdout.write(f"[host] {self.address_string()} - {format_string % args}\n")
 
         def end_headers(self) -> None:
+            """Añade protecciones MIME/referrer y evita cachear datos de API."""
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Cache-Control", "no-store" if self.path.startswith("/api/") else "no-cache")
             super().end_headers()
 
         def do_OPTIONS(self) -> None:
+            """Declara metodos admitidos exclusivamente para rutas API."""
             if not self.path.startswith("/api/"):
                 self.send_error(HTTPStatus.NOT_FOUND)
                 return
@@ -158,6 +176,7 @@ def make_handler(app: AppContext) -> type[SimpleHTTPRequestHandler]:
             self.end_headers()
 
         def do_GET(self) -> None:
+            """Despacha API local y delega el resto al servidor de archivos."""
             try:
                 if urllib.parse.urlparse(self.path).path.startswith("/api/"):
                     self._require_local_host()
@@ -168,6 +187,7 @@ def make_handler(app: AppContext) -> type[SimpleHTTPRequestHandler]:
                 self._send_exception(error)
 
         def do_POST(self) -> None:
+            """Crea paquetes, carpetas, trabajos, sesiones LAN o verificaciones."""
             try:
                 self._require_session()
                 if self.path == "/api/library":
@@ -212,6 +232,7 @@ def make_handler(app: AppContext) -> type[SimpleHTTPRequestHandler]:
                 self._send_exception(error)
 
         def do_PUT(self) -> None:
+            """Actualiza configuracion, secretos, carpetas, paquetes y notas."""
             try:
                 self._require_session()
                 path = urllib.parse.urlparse(self.path).path
@@ -265,6 +286,7 @@ def make_handler(app: AppContext) -> type[SimpleHTTPRequestHandler]:
                 self._send_exception(error)
 
         def do_DELETE(self) -> None:
+            """Cancela trabajos o elimina/restaura recursos segun la ruta."""
             try:
                 self._require_session()
                 path = urllib.parse.urlparse(self.path).path
@@ -308,6 +330,7 @@ def make_handler(app: AppContext) -> type[SimpleHTTPRequestHandler]:
                 self._send_exception(error)
 
         def _dispatch_get(self) -> bool:
+            """Resuelve lecturas JSON y streaming; indica si la ruta fue atendida."""
             path = urllib.parse.urlparse(self.path).path
             if path == "/api/status":
                 self._send_json(app.status())
@@ -387,16 +410,19 @@ def make_handler(app: AppContext) -> type[SimpleHTTPRequestHandler]:
             return True
 
         def _send_not_found(self) -> bool:
+            """Envia el 404 JSON comun y devuelve True para cerrar el despacho."""
             self._send_json({"error": "Ruta no encontrada.", "code": "not_found"}, HTTPStatus.NOT_FOUND)
             return True
 
         def _require_local_host(self) -> None:
+            """Rechaza encabezados Host que intenten usar la API fuera de loopback."""
             host_header = self.headers.get("Host", "")
             hostname = urllib.parse.urlsplit(f"//{host_header}").hostname
             if hostname not in {"127.0.0.1", "localhost", "::1"}:
                 raise PermissionError("El host local rechazó el origen de la solicitud.")
 
         def _require_session(self) -> None:
+            """Protege mutaciones con origen local y token comparado en tiempo constante."""
             self._require_local_host()
             origin = self.headers.get("Origin")
             if origin:
@@ -408,6 +434,7 @@ def make_handler(app: AppContext) -> type[SimpleHTTPRequestHandler]:
                 raise PermissionError("La sesión local no es válida.")
 
         def _handle_transcription_job(self) -> None:
+            """Recibe audio por bloques y transfiere su temporal a la cola asincrona."""
             length = self._content_length(MAX_TRANSCRIPTION_BYTES)
             provider = self.headers.get("X-WN-Provider", "manual")
             model = self.headers.get("X-WN-Model", "")
@@ -447,6 +474,7 @@ def make_handler(app: AppContext) -> type[SimpleHTTPRequestHandler]:
                 raise
 
         def _handle_audio_job(self) -> None:
+            """Recibe una entrada temporal y la entrega a la cola de conversion."""
             length = self._content_length(MAX_PACKAGE_BYTES)
             raw_name = self.headers.get("X-WN-Filename", "audio.bin")
             file_name = Path(urllib.parse.unquote(raw_name)).name
@@ -479,6 +507,7 @@ def make_handler(app: AppContext) -> type[SimpleHTTPRequestHandler]:
                 raise
 
         def _handle_transcription(self) -> None:
+            """Endpoint sincrono legado; conserva compatibilidad con clientes anteriores."""
             length = self._content_length(MAX_TRANSCRIPTION_BYTES)
             provider = self.headers.get("X-WN-Provider", "manual")
             model = self.headers.get("X-WN-Model", "")
@@ -514,6 +543,7 @@ def make_handler(app: AppContext) -> type[SimpleHTTPRequestHandler]:
                 temporary.unlink(missing_ok=True)
 
         def _content_length(self, maximum: int) -> int:
+            """Exige Content-Length positivo dentro del limite del endpoint."""
             raw_length = self.headers.get("Content-Length")
             if not raw_length:
                 raise ValueError("Falta Content-Length.")
@@ -526,6 +556,7 @@ def make_handler(app: AppContext) -> type[SimpleHTTPRequestHandler]:
             return length
 
         def _read_json(self, maximum: int) -> dict[str, Any]:
+            """Lee un cuerpo JSON limitado y exige un objeto como raiz."""
             length = self._content_length(maximum)
             try:
                 value = json.loads(self.rfile.read(length).decode("utf-8"))
@@ -536,6 +567,7 @@ def make_handler(app: AppContext) -> type[SimpleHTTPRequestHandler]:
             return value
 
         def _send_json(self, value: Any, status: HTTPStatus = HTTPStatus.OK) -> None:
+            """Serializa una respuesta JSON UTF-8 compacta con longitud explicita."""
             payload = json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -552,6 +584,7 @@ def make_handler(app: AppContext) -> type[SimpleHTTPRequestHandler]:
             allow_range: bool,
             disposition: str = "inline",
         ) -> None:
+            """Sirve archivos por bloques y opcionalmente implementa un rango HTTP."""
             size = path.stat().st_size
             start = 0
             end = size - 1
@@ -599,6 +632,7 @@ def make_handler(app: AppContext) -> type[SimpleHTTPRequestHandler]:
                     remaining -= len(chunk)
 
         def _send_exception(self, error: Exception) -> None:
+            """Traduce excepciones de dominio a codigos HTTP sin filtrar detalles internos."""
             if isinstance(error, PermissionError):
                 self._send_json({"error": str(error), "code": "forbidden"}, HTTPStatus.FORBIDDEN)
                 return
@@ -625,11 +659,14 @@ def make_handler(app: AppContext) -> type[SimpleHTTPRequestHandler]:
 
 
 class ReusableThreadingHTTPServer(ThreadingHTTPServer):
+    """Servidor concurrente que libera el puerto y no retiene hilos al cerrar."""
+
     daemon_threads = True
     allow_reuse_address = True
 
 
 def create_server(host: str, requested_port: int, handler: type[SimpleHTTPRequestHandler]) -> tuple[ThreadingHTTPServer, int]:
+    """Prueba veinte puertos consecutivos y devuelve el primero disponible."""
     for port in range(requested_port, requested_port + 20):
         try:
             return ReusableThreadingHTTPServer((host, port), handler), port
@@ -639,6 +676,7 @@ def create_server(host: str, requested_port: int, handler: type[SimpleHTTPReques
 
 
 def parse_args() -> argparse.Namespace:
+    """Define opciones de red, frontend, datos y apertura automatica."""
     parser = argparse.ArgumentParser(description="Host local de Whisper Notebook")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
@@ -649,6 +687,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> int:
+    """Valida la compilacion, inicia servicios y garantiza su cierre ordenado."""
     args = parse_args()
     project_root = Path(__file__).resolve().parent.parent
     static_dir = (args.static or project_root / "dist").resolve()

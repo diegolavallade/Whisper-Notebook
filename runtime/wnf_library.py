@@ -1,3 +1,5 @@
+"""Biblioteca WNF nativa: validacion ZIP, indices, organizacion y cache de audio."""
+
 from __future__ import annotations
 
 import json
@@ -26,12 +28,15 @@ ID_PATTERN = re.compile(r"^wn_[a-z0-9]+_[a-f0-9]{12}$", re.IGNORECASE)
 
 
 class WnfValidationError(Exception):
+    """Error de paquete con codigo estable que la API puede devolver al cliente."""
+
     def __init__(self, message: str, code: str = "invalid_wnf") -> None:
         super().__init__(message)
         self.code = code
 
 
 def _safe_member_name(name: str) -> bool:
+    """Acepta unicamente rutas ZIP relativas con separadores POSIX y sin retroceso."""
     if not name or "\\" in name or name.startswith("/"):
         return False
     path = PurePosixPath(name)
@@ -39,6 +44,7 @@ def _safe_member_name(name: str) -> bool:
 
 
 def _read_member(archive: zipfile.ZipFile, name: str, maximum: int) -> bytes:
+    """Lee una entrada obligatoria aplicando ruta segura y limite de bytes."""
     if not _safe_member_name(name):
         raise WnfValidationError(f"La entrada {name!r} no es segura.")
     try:
@@ -55,6 +61,7 @@ def _read_member(archive: zipfile.ZipFile, name: str, maximum: int) -> bytes:
 
 
 def _read_json_member(archive: zipfile.ZipFile, name: str, maximum: int) -> dict[str, Any] | list[Any]:
+    """Decodifica una entrada JSON limitada y exige objeto o lista como raiz."""
     try:
         value = json.loads(_read_member(archive, name, maximum).decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
@@ -65,7 +72,10 @@ def _read_json_member(archive: zipfile.ZipFile, name: str, maximum: int) -> dict
 
 
 class WnfLibrary:
+    """Mantiene paquetes como fuente de verdad y metadatos derivados regenerables."""
+
     def __init__(self, data_root: Path, library_dir: Path | None = None) -> None:
+        """Prepara biblioteca, papelera y cache, luego reconcilia el indice con disco."""
         self.data_root = data_root.resolve()
         self.project_root = self.data_root.parent
         self.library_dir = (library_dir or self.data_root / "library").resolve()
@@ -82,6 +92,7 @@ class WnfLibrary:
         self.refresh_index()
 
     def _load_index(self) -> dict[str, dict[str, Any]]:
+        """Carga el indice regenerable o devuelve uno vacio ante contenido invalido."""
         if not self.index_path.exists():
             return {}
         try:
@@ -92,6 +103,7 @@ class WnfLibrary:
             return {}
 
     def _write_index(self) -> None:
+        """Reemplaza index.json atomicamente despues de sincronizarlo a disco."""
         payload = {"version": 1, "notes": self._index}
         fd, temporary_name = tempfile.mkstemp(prefix="index-", suffix=".tmp", dir=self.library_dir)
         try:
@@ -105,6 +117,7 @@ class WnfLibrary:
                 os.unlink(temporary_name)
 
     def _load_library_state(self) -> dict[str, Any]:
+        """Carga carpetas, asignaciones y papelera sin confiar en tipos externos."""
         try:
             value = json.loads(self.state_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
@@ -140,6 +153,7 @@ class WnfLibrary:
         }
 
     def _write_library_state(self) -> None:
+        """Persiste organizacion atomica separada del contenido de cada WNF."""
         fd, temporary_name = tempfile.mkstemp(prefix="library-state-", suffix=".tmp", dir=self.library_dir)
         try:
             with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
@@ -152,6 +166,7 @@ class WnfLibrary:
                 os.unlink(temporary_name)
 
     def refresh_index(self) -> None:
+        """Reconstruye resumenes nuevos/cambiados y elimina referencias ausentes."""
         with self._lock:
             previous = self._index
             updated: dict[str, dict[str, Any]] = {}
@@ -194,6 +209,7 @@ class WnfLibrary:
                 self._write_library_state()
 
     def inspect_package(self, path: Path) -> dict[str, Any]:
+        """Valida estructura, limites e identidad cruzada y devuelve un resumen."""
         path = path.resolve()
         try:
             stat = path.stat()
@@ -271,11 +287,13 @@ class WnfLibrary:
         }
 
     def _organized_summary(self, value: dict[str, Any]) -> dict[str, Any]:
+        """Combina un resumen WNF con carpeta y estado de papelera locales."""
         summary = dict(value)
         summary["folderId"] = str(self._library_state["assignments"].get(summary.get("id"), ""))
         return summary
 
     def list_notes(self, folder_id: str | None = None) -> list[dict[str, Any]]:
+        """Lista notas activas, opcionalmente filtradas por asignacion de carpeta."""
         with self._lock:
             notes = [self._organized_summary(value) for value in self._index.values()]
             if folder_id is not None:
@@ -287,6 +305,7 @@ class WnfLibrary:
             )
 
     def list_trashed_notes(self) -> list[dict[str, Any]]:
+        """Lista notas en papelera con la misma forma publica que la biblioteca."""
         with self._lock:
             notes: list[dict[str, Any]] = []
             for path in self.trash_dir.glob("*.wnf"):
@@ -299,6 +318,7 @@ class WnfLibrary:
             return sorted(notes, key=lambda value: str(value.get("trashedAt") or ""), reverse=True)
 
     def list_folders(self) -> list[dict[str, Any]]:
+        """Devuelve carpetas estables con el conteo actual de notas activas."""
         with self._lock:
             counts: dict[str, int] = {}
             for note_id in self._index:
@@ -310,6 +330,7 @@ class WnfLibrary:
             ]
 
     def create_folder(self, name: str) -> dict[str, Any]:
+        """Crea una carpeta logica de nombre saneado y unico."""
         with self._lock:
             clean_name = " ".join(str(name or "").strip().split())[:80]
             if not clean_name:
@@ -326,6 +347,7 @@ class WnfLibrary:
             return {**folder, "noteCount": 0}
 
     def rename_folder(self, folder_id: str, name: str) -> dict[str, Any]:
+        """Renombra una carpeta existente manteniendo su ID y asignaciones."""
         with self._lock:
             clean_name = " ".join(str(name or "").strip().split())[:80]
             folder = next((item for item in self._library_state["folders"] if item["id"] == folder_id), None)
@@ -340,6 +362,7 @@ class WnfLibrary:
             return {**folder, "noteCount": sum(1 for value in self._library_state["assignments"].values() if value == folder_id)}
 
     def delete_folder(self, folder_id: str) -> None:
+        """Elimina la carpeta y devuelve sus notas a la raiz sin reempaquetarlas."""
         with self._lock:
             if not any(folder["id"] == folder_id for folder in self._library_state["folders"]):
                 raise FileNotFoundError(folder_id)
@@ -352,6 +375,7 @@ class WnfLibrary:
             self._write_library_state()
 
     def assign_note(self, note_id: str, folder_id: str) -> dict[str, Any]:
+        """Asigna una nota activa a una carpeta valida o a la raiz."""
         with self._lock:
             self._path_for_id(note_id)
             folder_id = str(folder_id or "")
@@ -368,6 +392,7 @@ class WnfLibrary:
 
     @staticmethod
     def _safe_audio_extension(file_name: str, mime_type: str) -> str:
+        """Elige una extension corta y permitida a partir de nombre o MIME."""
         suffix = Path(file_name).suffix.casefold().lstrip(".")
         allowed = {"webm", "ogg", "wav", "mp3", "m4a", "mp4", "flac", "mpeg", "mpga"}
         if suffix in allowed:
@@ -377,6 +402,7 @@ class WnfLibrary:
         return extension if extension in allowed else "webm"
 
     def create_package(self, audio_path: Path, descriptor: dict[str, Any], output_path: Path) -> dict[str, Any]:
+        """Escribe WNF v1 con ZIP64 y copia el audio como STORE mediante streaming."""
         audio_path = audio_path.resolve()
         try:
             audio_size = audio_path.stat().st_size
@@ -470,6 +496,7 @@ class WnfLibrary:
         return self.inspect_package(output_path)
 
     def save_note_from_audio(self, audio_path: Path, descriptor: dict[str, Any]) -> dict[str, Any]:
+        """Construye en temporal, reemplaza el WNF de biblioteca y actualiza indices."""
         with self._lock:
             fd, temporary_name = tempfile.mkstemp(prefix="note-", suffix=".wnf.tmp", dir=self.library_dir)
             os.close(fd)
@@ -492,10 +519,12 @@ class WnfLibrary:
                 temporary.unlink(missing_ok=True)
 
     def export_note_from_audio(self, audio_path: Path, descriptor: dict[str, Any], output_path: Path) -> dict[str, Any]:
+        """Construye un WNF fuera de la biblioteca sin modificar su indice."""
         with self._lock:
             return self.create_package(audio_path, descriptor, output_path)["summary"]
 
     def update_note(self, note_id: str, *, title: str, transcript: str) -> dict[str, Any]:
+        """Reempaqueta campos editables conservando audio, segmentos e identidad."""
         with self._lock:
             package = self.inspect_package(self._path_for_id(note_id))
             audio_path, mime_type, original_name = self.extract_audio(note_id)
@@ -520,6 +549,7 @@ class WnfLibrary:
             return self.save_note_from_audio(audio_path, descriptor)
 
     def migrate_to(self, target_directory: Path) -> "WnfLibrary":
+        """Copia paquetes y estado a otra carpeta y devuelve la nueva biblioteca."""
         target_directory = target_directory.resolve()
         if target_directory == self.library_dir:
             return self
@@ -565,6 +595,7 @@ class WnfLibrary:
                 raise
 
     def _path_for_id(self, note_id: str) -> Path:
+        """Resuelve un ID valido dentro de biblioteca activa o papelera."""
         if not ID_PATTERN.fullmatch(note_id):
             raise FileNotFoundError(note_id)
         path = self.library_dir / f"{note_id}.wnf"
@@ -576,6 +607,7 @@ class WnfLibrary:
         raise FileNotFoundError(note_id)
 
     def read_note(self, note_id: str) -> dict[str, Any]:
+        """Lee metadatos, texto y segmentos sin extraer el audio."""
         with self._lock:
             package = self.inspect_package(self._path_for_id(note_id))
             return {
@@ -586,10 +618,12 @@ class WnfLibrary:
             }
 
     def package_path(self, note_id: str) -> Path:
+        """Devuelve la ruta del contenedor despues de verificar que existe."""
         with self._lock:
             return self._path_for_id(note_id)
 
     def save_stream(self, source: BinaryIO, length: int) -> dict[str, Any]:
+        """Importa un WNF por bloques, lo valida y lo publica con reemplazo atomico."""
         if length <= 0 or length > MAX_PACKAGE_BYTES:
             raise WnfValidationError("El archivo WNF está vacío o supera 16 GB.", "file_too_large")
         with self._lock:
@@ -621,9 +655,11 @@ class WnfLibrary:
                     temporary.unlink(missing_ok=True)
 
     def is_trashed(self, note_id: str) -> bool:
+        """Consulta la ubicacion logica y fisica de una nota en papelera."""
         return (self.trash_dir / f"{note_id}.wnf").is_file()
 
     def trash_note(self, note_id: str) -> dict[str, Any]:
+        """Mueve el paquete a papelera y registra fecha sin cambiar su contenido."""
         with self._lock:
             source = self.library_dir / f"{note_id}.wnf"
             if not source.is_file():
@@ -639,6 +675,7 @@ class WnfLibrary:
             return {"trashed": True, "id": note_id}
 
     def restore_note(self, note_id: str) -> dict[str, Any]:
+        """Devuelve el WNF a la biblioteca y elimina su marca de papelera."""
         with self._lock:
             source = self.trash_dir / f"{note_id}.wnf"
             if not source.is_file():
@@ -655,6 +692,7 @@ class WnfLibrary:
             return self._organized_summary(summary)
 
     def delete_note(self, note_id: str) -> None:
+        """Elimina paquete, organizacion, indice y cache de forma permanente."""
         with self._lock:
             path = self._path_for_id(note_id)
             path.unlink()
@@ -666,6 +704,7 @@ class WnfLibrary:
             self._write_library_state()
 
     def _clear_note_cache(self, note_id: str) -> None:
+        """Borra extracciones derivadas; un bloqueo de Windows no invalida la nota."""
         directory = (self.cache_dir / note_id).resolve()
         if directory.parent == self.cache_dir and directory.exists():
             try:
@@ -677,6 +716,7 @@ class WnfLibrary:
                 pass
 
     def extract_audio(self, note_id: str) -> tuple[Path, str, str]:
+        """Extrae y cachea bajo demanda el audio validado para servirlo con Range."""
         with self._lock:
             package_path = self._path_for_id(note_id)
             package = self.inspect_package(package_path)
@@ -705,6 +745,7 @@ class WnfLibrary:
             return target, mime_type, original_name
 
     def media_info(self, note_id: str) -> dict[str, Any]:
+        """Combina metadatos WNF con el sondeo real del audio extraido."""
         with self._lock:
             audio_path, mime_type, original_name = self.extract_audio(note_id)
             details = probe_media(audio_path, self.project_root)

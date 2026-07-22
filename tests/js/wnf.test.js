@@ -1,3 +1,4 @@
+/** Contrato WNF del modo navegador: creacion, lectura y validacion defensiva. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createNoteId } from "../../src/core/utils.js";

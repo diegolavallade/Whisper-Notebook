@@ -1,3 +1,14 @@
+<#
+.SYNOPSIS
+Compila, valida y empaqueta Whisper Notebook para TAPP Launcher.
+
+.DESCRIPTION
+Instala dependencias web si faltan, genera dist, ejecuta pruebas JavaScript y
+Python salvo que se indique lo contrario, y finalmente crea el archivo .tapp.
+
+.PARAMETER SkipTests
+Omite las pruebas para producir un paquete local mas rapido.
+#>
 param(
     [switch]$SkipTests
 )
