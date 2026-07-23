@@ -127,7 +127,15 @@ class TranscriberRegistry:
     def __init__(self, project_root: Path, api_key_getter: Callable[[], str | None] | None = None) -> None:
         """Configura rutas predeterminadas y una fuente inyectable de API keys."""
         self.project_root = project_root.resolve()
-        self.default_models_dir = self.project_root / "models" / "faster-whisper"
+        packaged_models = str(os.environ.get("WNOTEBOOK_MODELS_ROOT") or "").strip()
+        self._include_default_with_configured_paths = bool(packaged_models)
+        if packaged_models:
+            expanded = Path(os.path.expandvars(packaged_models)).expanduser()
+            self.default_models_dir = (
+                expanded if expanded.is_absolute() else self.project_root / expanded
+            ).resolve()
+        else:
+            self.default_models_dir = self.project_root / "models" / "faster-whisper"
         self.default_models_dir.mkdir(parents=True, exist_ok=True)
         self._model_roots: list[Path] = [self.default_models_dir]
         self._api_key_getter = api_key_getter
@@ -145,6 +153,13 @@ class TranscriberRegistry:
                 continue
             seen.add(normalized)
             roots.append(path)
+        default_normalized = os.path.normcase(str(self.default_models_dir))
+        if (
+            roots
+            and self._include_default_with_configured_paths
+            and default_normalized not in seen
+        ):
+            roots.append(self.default_models_dir)
         self._model_roots = roots or [self.default_models_dir]
 
     @property
@@ -258,6 +273,15 @@ class TranscriberRegistry:
                 return resolved
         return None
 
+    def whisper_command(self) -> list[str] | None:
+        """Construye un comando portable para el motor avanzado o usa su CLI."""
+        packaged_python = str(os.environ.get("WNOTEBOOK_WHISPER_PYTHON") or "").strip()
+        entry_point = self.project_root / "runtime" / "whisper_ctranslate2_entry.py"
+        if packaged_python and Path(packaged_python).is_file() and entry_point.is_file():
+            return [str(Path(packaged_python).resolve()), str(entry_point)]
+        cli = self.find_whisper_cli()
+        return [cli] if cli else None
+
     def find_ffmpeg(self) -> str | None:
         """Busca FFmpeg para preparar audio remoto y formatos locales."""
         configured = os.environ.get("WNOTEBOOK_FFMPEG")
@@ -290,7 +314,7 @@ class TranscriberRegistry:
     def status(self) -> dict[str, Any]:
         """Resume ejecutables, modelos, rutas y servicios disponibles."""
         models = self.list_local_models()
-        cli = self.find_whisper_cli()
+        cli = self.whisper_command()
         return {
             "local": bool(cli and models),
             "localCli": bool(cli),
@@ -393,8 +417,8 @@ class TranscriberRegistry:
         retried_on_cpu: bool = False,
     ) -> dict[str, Any]:
         """Ejecuta faster-whisper y reintenta en CPU int8 ante fallos CUDA conocidos."""
-        cli = self.find_whisper_cli()
-        if not cli:
+        cli_command = self.whisper_command()
+        if not cli_command:
             raise TranscriptionError(
                 "No se encontro whisper-ctranslate2. Instalalo o define WNOTEBOOK_WHISPER_CLI.",
                 "local_cli_missing",
@@ -407,7 +431,7 @@ class TranscriberRegistry:
 
         with tempfile.TemporaryDirectory(prefix="wn-transcript-") as output_directory:
             command = [
-                cli,
+                *cli_command,
                 str(audio_path),
                 "--output_format",
                 "txt",

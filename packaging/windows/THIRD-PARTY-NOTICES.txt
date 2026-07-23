@@ -1,0 +1,23 @@
+Whisper Notebook - Third-party notices
+======================================
+
+This distribution can include the following third-party software:
+
+- Python 3.12 embeddable runtime, Python Software Foundation License.
+  https://www.python.org/
+- FFmpeg shared LGPL build from BtbN/FFmpeg-Builds.
+  https://ffmpeg.org/ and https://github.com/BtbN/FFmpeg-Builds
+- whisper.cpp, MIT License.
+  https://github.com/ggml-org/whisper.cpp
+- Microsoft Edge WebView2 Runtime and WebView2 SDK, Microsoft licenses.
+  https://developer.microsoft.com/microsoft-edge/webview2/
+- whisper-ctranslate2, faster-whisper and CTranslate2, optional advanced
+  engine. Their package metadata and license files are included with the
+  installed Python packages.
+  https://github.com/Softcatala/whisper-ctranslate2
+  https://github.com/SYSTRAN/faster-whisper
+  https://github.com/OpenNMT/CTranslate2
+
+Downloaded Whisper model weights are installed only when selected by the user.
+Their source repositories and exact revisions are recorded in
+resources/model-catalog.json.

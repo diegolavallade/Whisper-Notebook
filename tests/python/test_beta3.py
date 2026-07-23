@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import json
+import os
 import tempfile
 import unittest
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from unittest.mock import patch
 
 from runtime.media_tools import normalized_audio_mime
+from runtime.server import create_server, process_is_running, write_ready_file
 from runtime.transcribers_v2 import OPENAI_PART_BYTES, REMOTE_PART_SECONDS, TranscriberRegistry
 from runtime.wnf_library import WnfLibrary
 
@@ -42,6 +46,27 @@ class Beta3Tests(unittest.TestCase):
 
     def tearDown(self) -> None:
         self.temporary.cleanup()
+
+    def test_server_returns_the_real_ephemeral_port(self) -> None:
+        server, port = create_server("127.0.0.1", 0, BaseHTTPRequestHandler)
+        try:
+            self.assertGreater(port, 0)
+            self.assertEqual(server.server_address[1], port)
+        finally:
+            server.server_close()
+
+    def test_ready_file_contains_the_bound_address(self) -> None:
+        destination = self.root / "desktop" / "ready.json"
+        write_ready_file(destination, "http://127.0.0.1:49152/", 49152)
+
+        payload = json.loads(destination.read_text(encoding="utf-8"))
+        self.assertEqual(payload["url"], "http://127.0.0.1:49152/")
+        self.assertEqual(payload["port"], 49152)
+        self.assertGreater(payload["pid"], 0)
+
+    def test_parent_monitor_can_see_the_current_process(self) -> None:
+        self.assertTrue(process_is_running(os.getpid()))
+        self.assertFalse(process_is_running(-1))
 
     def test_m4a_uses_browser_compatible_mime_and_host_duration(self) -> None:
         audio = self.root / "clase.m4a"

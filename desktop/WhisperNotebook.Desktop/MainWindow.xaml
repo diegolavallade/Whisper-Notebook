@@ -1,0 +1,41 @@
+<Window x:Class="WhisperNotebook.Desktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="Whisper Notebook"
+        Width="1280"
+        Height="820"
+        MinWidth="960"
+        MinHeight="640"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource WindowBackgroundBrush}">
+  <Grid>
+    <wv2:WebView2 x:Name="Web" Visibility="Hidden" />
+
+    <Grid x:Name="LoadingLayer" Background="{StaticResource WindowBackgroundBrush}">
+      <StackPanel Width="360" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <TextBlock Text="Whisper Notebook"
+                   HorizontalAlignment="Center"
+                   FontSize="26"
+                   FontWeight="SemiBold"
+                   Foreground="#13221D" />
+        <ProgressBar Height="4"
+                     Margin="0,24,0,18"
+                     IsIndeterminate="True"
+                     Foreground="#1778F2" />
+        <TextBlock x:Name="LoadingStatus"
+                   Text="Preparando la aplicación..."
+                   TextAlignment="Center"
+                   FontSize="14"
+                   Foreground="#52645D" />
+        <TextBlock x:Name="StartupErrorDetail"
+                   Margin="0,12,0,0"
+                   TextAlignment="Center"
+                   TextWrapping="Wrap"
+                   FontSize="13"
+                   Foreground="#9F2D27"
+                   Visibility="Collapsed" />
+      </StackPanel>
+    </Grid>
+  </Grid>
+</Window>
