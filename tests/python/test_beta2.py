@@ -72,6 +72,16 @@ class Beta2Tests(unittest.TestCase):
             )
         )
 
+    def test_packaged_model_root_remains_available_after_custom_paths(self) -> None:
+        packaged = self.root / "packaged-models"
+        custom = self.root / "custom-models"
+        with patch.dict(os.environ, {"WNOTEBOOK_MODELS_ROOT": str(packaged)}):
+            registry = TranscriberRegistry(self.root)
+            registry.configure_model_paths([str(custom)])
+
+        self.assertEqual(registry.model_roots, (custom.resolve(), packaged.resolve()))
+        self.assertTrue(packaged.is_dir())
+
     def test_faster_whisper_result_uses_stable_provider_id(self) -> None:
         model = self.root / "models" / "faster-whisper-small"
         model.mkdir(parents=True)

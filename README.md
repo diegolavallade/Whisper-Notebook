@@ -63,13 +63,14 @@ La integración conserva la estrategia del prototipo de `carroña`:
 2. Busca modelos CTranslate2 en todas las carpetas configuradas.
 3. Si CUDA, cuDNN o cuBLAS falla, reintenta una vez en CPU con `int8`.
 
-La dependencia opcional puede instalarse con:
+En desarrollo, la dependencia opcional puede instalarse con:
 
 ```powershell
 python -m pip install -r requirements-local.txt
 ```
 
-Los modelos no se descargan automáticamente.
+Los modelos no se descargan automáticamente durante desarrollo. El instalador
+de Windows sí permite elegir y descargar modelos verificados.
 
 ## whisper.cpp
 
@@ -109,6 +110,24 @@ El receptor sólo acepta extensiones de audio y guarda lo recibido en `data/inbo
 ```
 
 El resultado queda en `release/WhisperNotebook.tapp`. Su manifiesto usa `dist/index.html`, conforme al formato esperado por TAPP Launcher.
+
+## Distribución de Windows
+
+La Fase 2 incorpora un launcher WPF/WebView2 dedicado y un instalador para
+usuarios no técnicos. El usuario abre un solo acceso directo; internamente el
+launcher carga `WhisperNotebook.tapp`, inicia el backend en un puerto efímero y
+usa runtimes portables de Python, FFmpeg y whisper.cpp. La instalación completa
+puede añadir CTranslate2/faster-whisper y modelos descargados con verificación
+SHA-256.
+
+```powershell
+powershell.exe -ExecutionPolicy Bypass -File packaging\windows\build.ps1
+```
+
+El instalador se genera en
+`release/windows/WhisperNotebook-Setup-0.3.0-beta.3-win-x64.exe`. La arquitectura,
+componentes, rutas y criterios de publicación están en
+[`docs/DISTRIBUTION.md`](docs/DISTRIBUTION.md).
 
 ## Desarrollo y pruebas
 

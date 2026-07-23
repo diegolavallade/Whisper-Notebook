@@ -35,6 +35,44 @@ async function requestJson(url, options = {}) {
   return response.json();
 }
 
+/** Usa el selector del contenedor WebView2 cuando la app corre como escritorio. */
+function requestDesktopFolder(initialPath) {
+  const bridge = globalThis.chrome?.webview;
+  if (!bridge?.postMessage || !bridge?.addEventListener) return Promise.resolve(null);
+
+  return new Promise((resolve, reject) => {
+    const requestId = globalThis.crypto?.randomUUID?.() || `folder-${Date.now()}-${Math.random()}`;
+    const timeout = globalThis.setTimeout(() => {
+      bridge.removeEventListener("message", handleMessage);
+      reject(new Error("El selector de carpetas no respondió."));
+    }, 120_000);
+
+    function finish(callback, value) {
+      globalThis.clearTimeout(timeout);
+      bridge.removeEventListener("message", handleMessage);
+      callback(value);
+    }
+
+    function handleMessage(event) {
+      const payload = event.data;
+      if (payload?.type !== "wn-select-folder-result" || payload.requestId !== requestId) return;
+      if (payload.error) finish(reject, new Error(payload.error));
+      else finish(resolve, { path: String(payload.path || "") });
+    }
+
+    bridge.addEventListener("message", handleMessage);
+    try {
+      bridge.postMessage({
+        type: "wn-select-folder",
+        requestId,
+        initialPath: String(initialPath || ""),
+      });
+    } catch {
+      finish(resolve, null);
+    }
+  });
+}
+
 /** Cliente de la API local que implementa el contrato consumido por main.js. */
 export class HostLibrary {
   constructor(status) {
@@ -273,8 +311,10 @@ export class HostLibrary {
     });
   }
 
-  /** Abre mediante el host el selector nativo de carpetas. */
-  selectFolder(initialPath = "") {
+  /** Abre el selector del contenedor de escritorio o usa el fallback del host. */
+  async selectFolder(initialPath = "") {
+    const desktopResult = await requestDesktopFolder(initialPath);
+    if (desktopResult) return desktopResult;
     return requestJson("/api/dialog/select-folder", {
       method: "POST",
       headers: this.mutationHeaders({ "Content-Type": "application/json" }),

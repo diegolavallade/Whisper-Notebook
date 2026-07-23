@@ -132,7 +132,7 @@ class ProviderRegistry:
         """Construye descriptores de disponibilidad, modelos y capacidades de la UI."""
         faster_models = self.core.list_local_models()
         whisper_cpp_models = self._whisper_cpp_models()
-        faster_cli = self.core.find_whisper_cli()
+        faster_cli = self.core.whisper_command()
         whisper_cpp_cli = self.find_whisper_cpp()
         openai_ready = bool(self.core._api_key())
         openai_models = [
@@ -219,7 +219,7 @@ class ProviderRegistry:
         return {
             "engines": engines,
             "local": bool(faster["available"] or whisper_cpp["available"]),
-            "localCli": bool(self.core.find_whisper_cli() or self.find_whisper_cpp()),
+            "localCli": bool(self.core.whisper_command() or self.find_whisper_cpp()),
             "localModels": faster["models"],
             "whisperCppModels": whisper_cpp["models"],
             "modelPaths": path_status,

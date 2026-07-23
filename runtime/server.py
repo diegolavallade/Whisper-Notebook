@@ -11,6 +11,7 @@ import secrets as secrets_module
 import sys
 import tempfile
 import threading
+import time
 import urllib.parse
 import webbrowser
 from http import HTTPStatus
@@ -667,6 +668,9 @@ class ReusableThreadingHTTPServer(ThreadingHTTPServer):
 
 def create_server(host: str, requested_port: int, handler: type[SimpleHTTPRequestHandler]) -> tuple[ThreadingHTTPServer, int]:
     """Prueba veinte puertos consecutivos y devuelve el primero disponible."""
+    if requested_port == 0:
+        server = ReusableThreadingHTTPServer((host, 0), handler)
+        return server, int(server.server_address[1])
     for port in range(requested_port, requested_port + 20):
         try:
             return ReusableThreadingHTTPServer((host, port), handler), port
@@ -682,8 +686,61 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--static", type=Path, default=None, help="Carpeta del frontend compilado")
     parser.add_argument("--data-root", type=Path, default=None, help="Carpeta de datos (útil para pruebas)")
+    parser.add_argument("--parent-pid", type=int, default=None, help="Cerrar el host cuando termine el launcher")
+    parser.add_argument("--ready-file", type=Path, default=None, help="Publicar los datos del host al iniciar")
     parser.add_argument("--no-open", action="store_true", help="No abrir el navegador automáticamente")
     return parser.parse_args()
+
+
+def write_ready_file(path: Path, url: str, port: int) -> None:
+    """Publica de forma atomica la direccion elegida por el host."""
+    destination = path.expanduser().resolve()
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_name(f".{destination.name}.{os.getpid()}.tmp")
+    temporary.write_text(
+        json.dumps({"url": url, "port": port, "pid": os.getpid()}),
+        encoding="utf-8",
+    )
+    os.replace(temporary, destination)
+
+
+def process_is_running(process_id: int) -> bool:
+    """Comprueba un PID sin enviar señales incompatibles con Windows."""
+    if process_id <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+
+        synchronize = 0x00100000
+        wait_timeout = 0x00000102
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+        kernel32.WaitForSingleObject.restype = wintypes.DWORD
+        kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+        handle = kernel32.OpenProcess(synchronize, False, process_id)
+        if not handle:
+            return False
+        try:
+            return kernel32.WaitForSingleObject(handle, 0) == wait_timeout
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(process_id, 0)
+        return True
+    except OSError:
+        return False
+
+
+def monitor_parent(parent_pid: int, server: ThreadingHTTPServer) -> None:
+    """Cierra el servidor si el proceso de escritorio deja de existir."""
+    while True:
+        if not process_is_running(parent_pid):
+            server.shutdown()
+            return
+        time.sleep(1)
 
 
 def main() -> int:
@@ -699,9 +756,18 @@ def main() -> int:
     handler = make_handler(app)
     server, port = create_server(args.host, args.port, handler)
     url = f"http://{args.host}:{port}/"
+    if args.ready_file:
+        write_ready_file(args.ready_file, url, port)
     print(f"Whisper Notebook {__version__}")
     print(f"Biblioteca: {app.data_root}")
     print(f"Abre: {url}")
+    if args.parent_pid and args.parent_pid > 0:
+        threading.Thread(
+            target=monitor_parent,
+            args=(args.parent_pid, server),
+            name="parent-monitor",
+            daemon=True,
+        ).start()
     if not args.no_open:
         threading.Timer(0.7, lambda: webbrowser.open(url)).start()
     try:
@@ -713,6 +779,11 @@ def main() -> int:
         app.audio_jobs.close()
         app.lan_transfer.close()
         server.server_close()
+        if args.ready_file:
+            try:
+                args.ready_file.expanduser().resolve().unlink(missing_ok=True)
+            except OSError:
+                pass
     return 0
 
 

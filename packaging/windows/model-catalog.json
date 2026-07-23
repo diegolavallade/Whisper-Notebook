@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 1,
+  "models": [
+    {
+      "id": "whisper-cpp-tiny-q5",
+      "engine": "whisper-cpp",
+      "name": "Tiny cuantizado",
+      "description": "La descarga más ligera. Adecuada para equipos modestos y borradores rápidos.",
+      "fileName": "ggml-tiny-q5_1.bin",
+      "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/f281eb45af861ab5e5297d23694b7d46e090c02c/ggml-tiny-q5_1.bin?download=true",
+      "projectUrl": "https://huggingface.co/ggerganov/whisper.cpp",
+      "size": 32152673,
+      "sha256": "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7",
+      "installerComponent": "models\\cpp_tiny"
+    },
+    {
+      "id": "whisper-cpp-base-q5",
+      "engine": "whisper-cpp",
+      "name": "Base cuantizado",
+      "description": "Equilibrio recomendado entre precisión, memoria y velocidad para uso general.",
+      "fileName": "ggml-base-q5_1.bin",
+      "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/f281eb45af861ab5e5297d23694b7d46e090c02c/ggml-base-q5_1.bin?download=true",
+      "projectUrl": "https://huggingface.co/ggerganov/whisper.cpp",
+      "size": 59707625,
+      "sha256": "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898",
+      "installerComponent": "models\\cpp_base",
+      "recommended": true
+    },
+    {
+      "id": "whisper-cpp-small-q5",
+      "engine": "whisper-cpp",
+      "name": "Small cuantizado",
+      "description": "Mejor precisión local a cambio de más memoria y una transcripción más lenta.",
+      "fileName": "ggml-small-q5_1.bin",
+      "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/f281eb45af861ab5e5297d23694b7d46e090c02c/ggml-small-q5_1.bin?download=true",
+      "projectUrl": "https://huggingface.co/ggerganov/whisper.cpp",
+      "size": 190085487,
+      "sha256": "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb",
+      "installerComponent": "models\\cpp_small"
+    },
+    {
+      "id": "faster-whisper-base",
+      "engine": "faster-whisper",
+      "name": "Base avanzado",
+      "description": "Modelo Base para CTranslate2. Requiere el componente de motor local avanzado.",
+      "directoryName": "faster-whisper-base",
+      "projectUrl": "https://huggingface.co/Systran/faster-whisper-base",
+      "revision": "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66",
+      "installerComponent": "advanced\\faster_base",
+      "files": [
+        {
+          "name": "config.json",
+          "size": 2309,
+          "sha256": "56a6d8110d311f19c8f0471e562832c7527f146b567275bfca59fcf7c184da9a"
+        },
+        {
+          "name": "model.bin",
+          "size": 145217532,
+          "sha256": "d01c3014881c9c6f3133c182f3d2887eb6ca1c789a7538c5c007196857a0a6a9"
+        },
+        {
+          "name": "tokenizer.json",
+          "size": 2203239,
+          "sha256": "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab"
+        },
+        {
+          "name": "vocabulary.txt",
+          "size": 459861,
+          "sha256": "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913"
+        }
+      ]
+    }
+  ]
+}
